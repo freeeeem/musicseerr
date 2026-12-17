@@ -416,20 +416,12 @@ class JellyfinAPI extends ExternalAPI {
   }
 
   private mapLibraries(mediaFolders: JellyfinMediaFolder[]): JellyfinLibrary[] {
-    const excludedTypes = [
-      'books',
-      'musicvideos',
-      'homevideos',
-      'boxsets',
-      'movies',
-      'shows',
-    ];
-
+    // Music-only fork: only keep actual music libraries. Jellyfin uses
+    // 'tvshows' (not 'shows') for series, so an exclusion list is not enough.
     return mediaFolders
       .filter((Item: JellyfinMediaFolder) => {
         return (
-          Item.Type === 'CollectionFolder' &&
-          !excludedTypes.includes(Item.CollectionType)
+          Item.Type === 'CollectionFolder' && Item.CollectionType === 'music'
         );
       })
       .map((Item: JellyfinMediaFolder) => {
