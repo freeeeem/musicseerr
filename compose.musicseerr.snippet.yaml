@@ -1,0 +1,17 @@
+# Snippet to paste into YOUR existing docker-compose.yaml on the server.
+# 1) Build the image once from the cloned repo:
+#      git clone https://github.com/freeeeem/musicseerr.git && cd musicseerr
+#      docker build -t musicseerr:local .
+# 2) Add this service to your compose file, then: docker compose up -d musicseerr
+services:
+  musicseerr:
+    image: musicseerr:local        # built locally, no registry needed
+    container_name: musicseerr
+    ports:
+      - '5055:5055'
+    environment:
+      - TZ=Europe/Paris             # set your timezone
+      # - DB_TYPE=postgres          # optional
+    volumes:
+      - ./musicseerr-config:/app/config   # settings.json, sqlite db, logs, cache
+    restart: unless-stopped
