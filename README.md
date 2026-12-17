@@ -22,6 +22,48 @@ This fork removes movies and TV shows entirely: media types are `artist` and `al
 
 ## Getting Started
 
+### Docker (recommended)
+
+Using the CI-built image (published to `ghcr.io/freeeeem/musicseerr` on tagged releases):
+
+```bash
+docker compose -f compose.prod.yaml up -d
+```
+
+Or build the image locally from source:
+
+```bash
+git clone https://github.com/freeeeem/musicseerr.git && cd musicseerr
+docker build -t musicseerr:local .
+docker run -d --name musicseerr \
+  -p 5055:5055 \
+  -e TZ=Europe/Paris \
+  -v "$PWD/config:/app/config" \
+  --restart unless-stopped \
+  musicseerr:local
+```
+
+Equivalent `docker-compose.yml`:
+
+```yaml
+services:
+  musicseerr:
+    image: ghcr.io/freeeeem/musicseerr:latest # or musicseerr:local if built locally
+    container_name: musicseerr
+    ports:
+      - '5055:5055'
+    environment:
+      - TZ=Europe/Paris
+      # - DB_TYPE=postgres # optional, see compose.postgres.yaml
+    volumes:
+      - ./config:/app/config # settings.json, sqlite db, logs, cache
+    restart: unless-stopped
+```
+
+For development with the source mounted: `docker compose -f compose.yaml up -d` (uses `Dockerfile.local`). For PostgreSQL instead of SQLite: `docker compose -f compose.postgres.yaml up -d`.
+
+### From source (dev)
+
 ```bash
 pnpm install
 pnpm dev
