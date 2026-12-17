@@ -253,18 +253,6 @@ class MusicBrainzAPI extends ExternalAPI {
     };
   }
 
-  /** Browse the most used tags (used as the genre list). */
-  public async getTopTags(
-    limit = 100
-  ): Promise<{ name: string; count: number }[]> {
-    const data = await this.get<{ tags: { name: string; count: number }[] }>(
-      '/tag/',
-      { params: { limit } },
-      86400
-    );
-    return data.tags ?? [];
-  }
-
   /** Search release groups (albums) by tag/genre. */
   public async searchReleaseGroupsByTag(
     tag: string,

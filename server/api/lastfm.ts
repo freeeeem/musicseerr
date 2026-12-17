@@ -3,9 +3,9 @@ import type { CacheStore } from '@server/lib/cache';
 import cacheManager from '@server/lib/cache';
 import { getSettings } from '@server/lib/settings';
 
-// Last.fm API (https://www.last.fm/api) — used only for global charts in the
-// discover section. Optional: MusicSeerr works without an API key by falling
-// back to MusicBrainz recent releases.
+// Last.fm API (https://www.last.fm/api) — used for global charts and genres.
+// Optional: MusicSeerr works without an API key by falling back to MusicBrainz
+// recent releases and a static genre list.
 
 interface LastFmOptions {
   nodeCache?: CacheStore;
@@ -31,6 +31,11 @@ export interface LastFmChartAlbum {
   artist: { name: string; mbid?: string; url: string };
   image?: LastFmImage[];
   playcount?: string;
+}
+
+interface LastFmTag {
+  name: string;
+  count?: string;
 }
 
 class LastFmAPI extends ExternalAPI {
@@ -94,6 +99,21 @@ class LastFmAPI extends ExternalAPI {
       count: Number(data.albums['@attr']?.total ?? data.albums.album.length),
       albums: data.albums.album,
     };
+  }
+
+  public async getTopTags(
+    limit = 100
+  ): Promise<{ name: string; count: number }[]> {
+    const data = await this.get<{
+      toptags?: { tag?: LastFmTag | LastFmTag[] };
+    }>('/', { params: { method: 'tag.getTopTags', limit } }, 86400);
+    const tags = data.toptags?.tag ?? [];
+    const normalized = Array.isArray(tags) ? tags : [tags];
+
+    return normalized.slice(0, limit).map((tag) => ({
+      name: tag.name,
+      count: Number(tag.count ?? 0),
+    }));
   }
 
   public mapChartArtistImage(artist: LastFmChartArtist): string | undefined {

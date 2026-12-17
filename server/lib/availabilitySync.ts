@@ -264,7 +264,7 @@ class AvailabilitySync {
 
       const lidarr = new LidarrAPI({
         apiKey: server.apiKey,
-        url: LidarrAPI.buildUrl(server, '/api/v3'),
+        url: LidarrAPI.buildUrl(server, '/api/v1'),
       });
 
       try {

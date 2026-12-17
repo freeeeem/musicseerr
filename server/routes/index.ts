@@ -1,5 +1,5 @@
 import GithubAPI from '@server/api/github';
-import MusicBrainzAPI from '@server/api/musicbrainz';
+import LastFmAPI from '@server/api/lastfm';
 import PushoverAPI from '@server/api/pushover';
 import type { StatusResponse } from '@server/interfaces/api/settingsInterfaces';
 import { Permission } from '@server/lib/permissions';
@@ -159,23 +159,46 @@ router.use('/issueComment', isAuthenticated(), issueCommentRoutes);
 router.use('/auth', authRoutes);
 router.use('/overrideRule', isAuthenticated(), overrideRuleRoutes);
 
+const FALLBACK_GENRES = [
+  'alternative',
+  'blues',
+  'classical',
+  'country',
+  'dance',
+  'electronic',
+  'folk',
+  'hip hop',
+  'indie',
+  'jazz',
+  'metal',
+  'pop',
+  'punk',
+  'r&b',
+  'reggae',
+  'rock',
+  'soul',
+  'soundtrack',
+  'world',
+].map((name) => ({ name }));
+
 // Popular music genres/tags. Uses Last.fm top tags when an API key is set,
 // otherwise a static list of common genres.
-router.get('/genres', isAuthenticated(), async (_req, res, next) => {
+router.get('/genres', isAuthenticated(), async (_req, res) => {
+  const lastfm = new LastFmAPI();
+
+  if (!lastfm.hasApiKey()) {
+    return res.status(200).json(FALLBACK_GENRES);
+  }
+
   try {
-    const musicbrainz = new MusicBrainzAPI();
-    // MusicBrainz has no global genre list; browse the most used tags instead.
-    const tags = await musicbrainz.getTopTags(100);
-    return res.status(200).json(tags.map((t) => ({ name: t.name })));
+    const tags = await lastfm.getTopTags(100);
+    return res.status(200).json(tags.map((tag) => ({ name: tag.name })));
   } catch (e) {
     logger.debug('Something went wrong retrieving genres', {
       label: 'API',
       errorMessage: e.message,
     });
-    return next({
-      status: 500,
-      message: 'Unable to retrieve genres.',
-    });
+    return res.status(200).json(FALLBACK_GENRES);
   }
 });
 

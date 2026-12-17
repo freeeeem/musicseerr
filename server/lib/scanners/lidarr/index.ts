@@ -64,7 +64,7 @@ class LidarrScanner
 
           this.lidarrApi = new LidarrAPI({
             apiKey: server.apiKey,
-            url: LidarrAPI.buildUrl(server, '/api/v3'),
+            url: LidarrAPI.buildUrl(server, '/api/v1'),
           });
 
           this.items = await this.lidarrApi.getArtists();

@@ -444,7 +444,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         const musicbrainz = new MusicBrainzAPI();
         const lidarr = new LidarrAPI({
           apiKey: lidarrSettings.apiKey,
-          url: LidarrAPI.buildUrl(lidarrSettings, '/api/v3'),
+          url: LidarrAPI.buildUrl(lidarrSettings, '/api/v1'),
         });
 
         tags = await this.getRequestTags(lidarr, lidarrSettings, entity, tags);

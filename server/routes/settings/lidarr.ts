@@ -44,7 +44,7 @@ lidarrRoutes.post<
   try {
     const lidarr = new LidarrAPI({
       apiKey: req.body.apiKey,
-      url: LidarrAPI.buildUrl(req.body, '/api/v3'),
+      url: LidarrAPI.buildUrl(req.body, '/api/v1'),
     });
 
     const urlBase = await lidarr
@@ -121,7 +121,7 @@ lidarrRoutes.get<{ id: string }>('/:id/profiles', async (req, res, next) => {
 
   const lidarr = new LidarrAPI({
     apiKey: lidarrSettings.apiKey,
-    url: LidarrAPI.buildUrl(lidarrSettings, '/api/v3'),
+    url: LidarrAPI.buildUrl(lidarrSettings, '/api/v1'),
   });
 
   const profiles = await lidarr.getProfiles();
@@ -149,7 +149,7 @@ lidarrRoutes.get<{ id: string }>(
 
     const lidarr = new LidarrAPI({
       apiKey: lidarrSettings.apiKey,
-      url: LidarrAPI.buildUrl(lidarrSettings, '/api/v3'),
+      url: LidarrAPI.buildUrl(lidarrSettings, '/api/v1'),
     });
 
     const metadataProfiles = await lidarr.getMetadataProfiles();
@@ -176,7 +176,7 @@ lidarrRoutes.get<{ id: string }>('/:id/rootfolders', async (req, res, next) => {
 
   const lidarr = new LidarrAPI({
     apiKey: lidarrSettings.apiKey,
-    url: LidarrAPI.buildUrl(lidarrSettings, '/api/v3'),
+    url: LidarrAPI.buildUrl(lidarrSettings, '/api/v1'),
   });
 
   const folders = await lidarr.getRootFolders();
@@ -202,7 +202,7 @@ lidarrRoutes.get<{ id: string }>('/:id/tags', async (req, res, next) => {
 
   const lidarr = new LidarrAPI({
     apiKey: lidarrSettings.apiKey,
-    url: LidarrAPI.buildUrl(lidarrSettings, '/api/v3'),
+    url: LidarrAPI.buildUrl(lidarrSettings, '/api/v1'),
   });
 
   const tags = await lidarr.getTags();
