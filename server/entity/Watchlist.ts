@@ -1,4 +1,4 @@
-import TheMovieDb from '@server/api/themoviedb';
+import MusicBrainzAPI from '@server/api/musicbrainz';
 import { MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
@@ -15,7 +15,7 @@ import {
   Unique,
   UpdateDateColumn,
 } from 'typeorm';
-import type { ZodNumber, ZodOptional, ZodString } from 'zod';
+import type { ZodOptional, ZodString } from 'zod';
 
 export class DuplicateWatchlistRequestError extends Error {}
 export class NotFoundError extends Error {
@@ -26,7 +26,7 @@ export class NotFoundError extends Error {
 }
 
 @Entity()
-@Unique('UNIQUE_USER_DB', ['tmdbId', 'mediaType', 'requestedBy'])
+@Unique('UNIQUE_USER_DB', ['mbid', 'mediaType', 'requestedBy'])
 export class Watchlist implements WatchlistItem {
   @PrimaryGeneratedColumn()
   id: number;
@@ -42,7 +42,7 @@ export class Watchlist implements WatchlistItem {
 
   @Column()
   @Index()
-  public tmdbId: number;
+  public mbid: string;
 
   @ManyToOne(() => User, (user) => user.watchlists, {
     eager: true,
@@ -79,25 +79,32 @@ export class Watchlist implements WatchlistItem {
       mediaType: MediaType;
       ratingKey?: ZodOptional<ZodString>['_output'];
       title?: ZodOptional<ZodString>['_output'];
-      tmdbId: ZodNumber['_output'];
+      mbid: string;
     };
     user: User;
   }): Promise<Watchlist> {
     const watchlistRepository = getRepository(this);
     const mediaRepository = getRepository(Media);
-    const tmdb = new TheMovieDb();
+    const mb = new MusicBrainzAPI();
 
-    const tmdbMedia =
-      watchlistRequest.mediaType === MediaType.MOVIE
-        ? await tmdb.getMovie({ movieId: watchlistRequest.tmdbId })
-        : await tmdb.getTvShow({ tvId: watchlistRequest.tmdbId });
+    // Resolve the title from MusicBrainz when it wasn't supplied
+    let title = watchlistRequest.title;
+    if (!title) {
+      if (watchlistRequest.mediaType === MediaType.ARTIST) {
+        const artist = await mb.lookupArtist(watchlistRequest.mbid);
+        title = artist?.name;
+      } else {
+        const releaseGroup = await mb.lookupReleaseGroup(watchlistRequest.mbid);
+        title = releaseGroup?.title;
+      }
+    }
 
     const existing = await watchlistRepository
       .createQueryBuilder('watchlist')
       .leftJoinAndSelect('watchlist.requestedBy', 'user')
       .where('user.id = :userId', { userId: user.id })
-      .andWhere('watchlist.tmdbId = :tmdbId', {
-        tmdbId: watchlistRequest.tmdbId,
+      .andWhere('watchlist.mbid = :mbid', {
+        mbid: watchlistRequest.mbid,
       })
       .andWhere('watchlist.mediaType = :mediaType', {
         mediaType: watchlistRequest.mediaType,
@@ -106,7 +113,7 @@ export class Watchlist implements WatchlistItem {
 
     if (existing && existing.length > 0) {
       logger.warn('Duplicate request for watchlist blocked', {
-        tmdbId: watchlistRequest.tmdbId,
+        mbid: watchlistRequest.mbid,
         mediaType: watchlistRequest.mediaType,
         label: 'Watchlist',
       });
@@ -116,21 +123,21 @@ export class Watchlist implements WatchlistItem {
 
     let media = await mediaRepository.findOne({
       where: {
-        tmdbId: watchlistRequest.tmdbId,
+        mbid: watchlistRequest.mbid,
         mediaType: watchlistRequest.mediaType,
       },
     });
 
     if (!media) {
       media = new Media({
-        tmdbId: tmdbMedia.id,
-        tvdbId: tmdbMedia.external_ids.tvdb_id,
+        mbid: watchlistRequest.mbid,
         mediaType: watchlistRequest.mediaType,
       });
     }
 
     const watchlist = new this({
       ...watchlistRequest,
+      title: title ?? '',
       requestedBy: user,
       media,
     });
@@ -141,13 +148,13 @@ export class Watchlist implements WatchlistItem {
   }
 
   public static async deleteWatchlist(
-    tmdbId: Watchlist['tmdbId'],
+    mbid: Watchlist['mbid'],
     mediaType: MediaType,
     user: User
   ): Promise<Watchlist | null> {
     const watchlistRepository = getRepository(this);
     const watchlist = await watchlistRepository.findOneBy({
-      tmdbId,
+      mbid,
       mediaType,
       requestedBy: { id: user.id },
     });

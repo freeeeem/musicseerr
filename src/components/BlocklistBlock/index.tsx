@@ -22,14 +22,14 @@ const messages = defineMessages('component.BlocklistBlock', {
 });
 
 interface BlocklistBlockProps {
-  tmdbId: number;
+  mbid: string;
   mediaType: MediaType;
   onUpdate?: () => void;
   onDelete?: () => void;
 }
 
 const BlocklistBlock = ({
-  tmdbId,
+  mbid,
   mediaType,
   onUpdate,
   onDelete,
@@ -39,14 +39,14 @@ const BlocklistBlock = ({
   const [isUpdating, setIsUpdating] = useState(false);
   const { addToast } = useToasts();
   const { data } = useSWR<Blocklist>(
-    `/api/v1/blocklist/${tmdbId}?mediaType=${mediaType}`
+    `/api/v1/blocklist/${mbid}?mediaType=${mediaType}`
   );
 
-  const removeFromBlocklist = async (tmdbId: number, title?: string) => {
+  const removeFromBlocklist = async (mbid: string, title?: string) => {
     setIsUpdating(true);
 
     try {
-      await axios.delete(`/api/v1/blocklist/${tmdbId}?mediaType=${mediaType}`);
+      await axios.delete(`/api/v1/blocklist/${mbid}?mediaType=${mediaType}`);
 
       addToast(
         <span>
@@ -118,7 +118,7 @@ const BlocklistBlock = ({
           >
             <Button
               buttonType="danger"
-              onClick={() => removeFromBlocklist(data.tmdbId, data.title)}
+              onClick={() => removeFromBlocklist(data.mbid, data.title)}
               disabled={isUpdating}
             >
               <TrashIcon className="icon-sm" />

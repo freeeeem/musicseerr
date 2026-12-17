@@ -31,9 +31,9 @@ const messages = defineMessages('components.NotificationTypeSelector', {
     'Get notified when your media requests become available.',
   mediafailed: 'Request Processing Failed',
   mediafailedDescription:
-    'Send notifications when media requests fail to be added to Radarr or Sonarr.',
+    'Send notifications when music requests fail to be added to Lidarr.',
   usermediafailedDescription:
-    'Get notified when media requests fail to be added to Radarr or Sonarr.',
+    'Get notified when music requests fail to be added to Lidarr.',
   mediadeclined: 'Request Declined',
   mediadeclinedDescription:
     'Send notifications when media requests are declined.',
@@ -148,52 +148,10 @@ const NotificationTypeSelector = ({
       // Has Manage Requests perm, which grants all Auto-Approve perms
       (hasPermission(Permission.MANAGE_REQUESTS) ||
         // Cannot submit requests of any type
-        !hasPermission(
-          [
-            Permission.REQUEST,
-            Permission.REQUEST_MOVIE,
-            Permission.REQUEST_TV,
-            Permission.REQUEST_4K,
-            Permission.REQUEST_4K_MOVIE,
-            Permission.REQUEST_4K_TV,
-          ],
-          { type: 'or' }
-        ) ||
-        // Cannot submit non-4K movie requests OR has Auto-Approve perms for non-4K movies
-        ((!hasPermission([Permission.REQUEST, Permission.REQUEST_MOVIE], {
-          type: 'or',
-        }) ||
-          hasPermission(
-            [Permission.AUTO_APPROVE, Permission.AUTO_APPROVE_MOVIE],
-            { type: 'or' }
-          )) &&
-          // Cannot submit non-4K series requests OR has Auto-Approve perms for non-4K series
-          (!hasPermission([Permission.REQUEST, Permission.REQUEST_TV], {
-            type: 'or',
-          }) ||
-            hasPermission(
-              [Permission.AUTO_APPROVE, Permission.AUTO_APPROVE_TV],
-              { type: 'or' }
-            )) &&
-          // Cannot submit 4K movie requests OR has Auto-Approve perms for 4K movies
-          (!settings.currentSettings.movie4kEnabled ||
-            !hasPermission(
-              [Permission.REQUEST_4K, Permission.REQUEST_4K_MOVIE],
-              { type: 'or' }
-            ) ||
-            hasPermission(
-              [Permission.AUTO_APPROVE_4K, Permission.AUTO_APPROVE_4K_MOVIE],
-              { type: 'or' }
-            )) &&
-          // Cannot submit 4K series requests OR has Auto-Approve perms for 4K series
-          (!settings.currentSettings.series4kEnabled ||
-            !hasPermission([Permission.REQUEST_4K, Permission.REQUEST_4K_TV], {
-              type: 'or',
-            }) ||
-            hasPermission(
-              [Permission.AUTO_APPROVE_4K, Permission.AUTO_APPROVE_4K_TV],
-              { type: 'or' }
-            ))));
+        !hasPermission([Permission.REQUEST], { type: 'or' }) ||
+        // Cannot submit music requests OR has Auto-Approve perms for music
+        !hasPermission([Permission.REQUEST], { type: 'or' }) ||
+        hasPermission([Permission.AUTO_APPROVE], { type: 'or' }));
 
     const types: NotificationItem[] = [
       {
@@ -202,17 +160,7 @@ const NotificationTypeSelector = ({
         description: intl.formatMessage(messages.mediaautorequestedDescription),
         value: Notification.MEDIA_AUTO_REQUESTED,
         hidden:
-          !user ||
-          (!user.settings?.watchlistSyncMovies &&
-            !user.settings?.watchlistSyncTv) ||
-          !hasPermission(
-            [
-              Permission.AUTO_REQUEST,
-              Permission.AUTO_REQUEST_MOVIE,
-              Permission.AUTO_REQUEST_TV,
-            ],
-            { type: 'or' }
-          ),
+          !user || !hasPermission([Permission.AUTO_REQUEST], { type: 'or' }),
         hasNotifyUser: true,
       },
       {

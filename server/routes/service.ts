@@ -1,6 +1,4 @@
-import RadarrAPI from '@server/api/servarr/radarr';
-import SonarrAPI from '@server/api/servarr/sonarr';
-import TheMovieDb from '@server/api/themoviedb';
+import LidarrAPI from '@server/api/servarr/lidarr';
 import type {
   ServiceCommonServer,
   ServiceCommonServerWithDetails,
@@ -11,144 +9,80 @@ import { Router } from 'express';
 
 const serviceRoutes = Router();
 
-serviceRoutes.get('/radarr', async (req, res) => {
+serviceRoutes.get('/lidarr', async (req, res) => {
   const settings = getSettings();
 
-  const filteredRadarrServers: ServiceCommonServer[] = settings.radarr.map(
-    (radarr) => ({
-      id: radarr.id,
-      name: radarr.name,
-      is4k: radarr.is4k,
-      isDefault: radarr.isDefault,
-      activeDirectory: radarr.activeDirectory,
-      activeProfileId: radarr.activeProfileId,
-      activeTags: radarr.tags ?? [],
+  const filteredLidarrServers: ServiceCommonServer[] = settings.lidarr.map(
+    (lidarr) => ({
+      id: lidarr.id,
+      name: lidarr.name,
+      is4k: lidarr.is4k,
+      isDefault: lidarr.isDefault,
+      activeDirectory: lidarr.activeDirectory,
+      activeProfileId: lidarr.activeProfileId,
+      activeProfileName: lidarr.activeProfileName,
+      activeMetadataProfileId: lidarr.activeMetadataProfileId,
+      activeMetadataProfileName: lidarr.activeMetadataProfileName,
+      activeTags: lidarr.tags ?? [],
+      syncEnabled: lidarr.syncEnabled,
+      preventSearch: lidarr.preventSearch,
+      tagRequests: lidarr.tagRequests,
     })
   );
 
-  return res.status(200).json(filteredRadarrServers);
+  return res.status(200).json(filteredLidarrServers);
 });
 
-serviceRoutes.get<{ radarrId: string }>(
-  '/radarr/:radarrId',
+serviceRoutes.get<{ lidarrId: string }>(
+  '/lidarr/:lidarrId',
   async (req, res, next) => {
     const settings = getSettings();
 
-    const radarrSettings = settings.radarr.find(
-      (radarr) => radarr.id === Number(req.params.radarrId)
+    const lidarrSettings = settings.lidarr.find(
+      (lidarr) => lidarr.id === Number(req.params.lidarrId)
     );
 
-    if (!radarrSettings) {
+    if (!lidarrSettings) {
       return next({
         status: 404,
-        message: 'Radarr server with provided ID  does not exist.',
+        message: 'Lidarr server with provided ID does not exist.',
       });
     }
 
-    const radarr = new RadarrAPI({
-      apiKey: radarrSettings.apiKey,
-      url: RadarrAPI.buildUrl(radarrSettings, '/api/v3'),
-    });
-
-    const profiles = await radarr.getProfiles();
-    const rootFolders = await radarr.getRootFolders();
-    const tags = await radarr.getTags();
-
-    return res.status(200).json({
-      server: {
-        id: radarrSettings.id,
-        name: radarrSettings.name,
-        is4k: radarrSettings.is4k,
-        isDefault: radarrSettings.isDefault,
-        activeDirectory: radarrSettings.activeDirectory,
-        activeProfileId: radarrSettings.activeProfileId,
-        activeTags: radarrSettings.tags,
-      },
-      profiles: profiles.map((profile) => ({
-        id: profile.id,
-        name: profile.name,
-      })),
-      rootFolders: rootFolders.map((folder) => ({
-        id: folder.id,
-        freeSpace: folder.freeSpace,
-        path: folder.path,
-        totalSpace: folder.totalSpace,
-      })),
-      tags,
-    } as ServiceCommonServerWithDetails);
-  }
-);
-
-serviceRoutes.get('/sonarr', async (req, res) => {
-  const settings = getSettings();
-
-  const filteredSonarrServers: ServiceCommonServer[] = settings.sonarr.map(
-    (sonarr) => ({
-      id: sonarr.id,
-      name: sonarr.name,
-      is4k: sonarr.is4k,
-      isDefault: sonarr.isDefault,
-      activeDirectory: sonarr.activeDirectory,
-      activeProfileId: sonarr.activeProfileId,
-      activeAnimeProfileId: sonarr.activeAnimeProfileId,
-      activeAnimeDirectory: sonarr.activeAnimeDirectory,
-      activeLanguageProfileId: sonarr.activeLanguageProfileId,
-      activeAnimeLanguageProfileId: sonarr.activeAnimeLanguageProfileId,
-      activeTags: [],
-    })
-  );
-
-  return res.status(200).json(filteredSonarrServers);
-});
-
-serviceRoutes.get<{ sonarrId: string }>(
-  '/sonarr/:sonarrId',
-  async (req, res, next) => {
-    const settings = getSettings();
-
-    const sonarrSettings = settings.sonarr.find(
-      (sonarr) => sonarr.id === Number(req.params.sonarrId)
-    );
-
-    if (!sonarrSettings) {
-      return next({
-        status: 404,
-        message: 'Sonarr server with provided ID does not exist.',
-      });
-    }
-
-    const sonarr = new SonarrAPI({
-      apiKey: sonarrSettings.apiKey,
-      url: SonarrAPI.buildUrl(sonarrSettings, '/api/v3'),
+    const lidarr = new LidarrAPI({
+      apiKey: lidarrSettings.apiKey,
+      url: LidarrAPI.buildUrl(lidarrSettings, '/api/v1'),
     });
 
     try {
-      const systemStatus = await sonarr.getSystemStatus();
-      const sonarrMajorVersion = Number(systemStatus.version.split('.')[0]);
+      await lidarr.getSystemStatus();
 
-      const profiles = await sonarr.getProfiles();
-      const rootFolders = await sonarr.getRootFolders();
-      const languageProfiles =
-        sonarrMajorVersion <= 3 ? await sonarr.getLanguageProfiles() : null;
-      const tags = await sonarr.getTags();
+      const profiles = await lidarr.getProfiles();
+      const metadataProfiles = await lidarr.getMetadataProfiles();
+      const rootFolders = await lidarr.getRootFolders();
+      const tags = await lidarr.getTags();
 
       return res.status(200).json({
         server: {
-          id: sonarrSettings.id,
-          name: sonarrSettings.name,
-          is4k: sonarrSettings.is4k,
-          isDefault: sonarrSettings.isDefault,
-          activeDirectory: sonarrSettings.activeDirectory,
-          activeProfileId: sonarrSettings.activeProfileId,
-          activeAnimeProfileId: sonarrSettings.activeAnimeProfileId,
-          activeAnimeDirectory: sonarrSettings.activeAnimeDirectory,
-          activeLanguageProfileId: sonarrSettings.activeLanguageProfileId,
-          activeAnimeLanguageProfileId:
-            sonarrSettings.activeAnimeLanguageProfileId,
-          activeTags: sonarrSettings.tags,
-          activeAnimeTags: sonarrSettings.animeTags,
+          id: lidarrSettings.id,
+          name: lidarrSettings.name,
+          is4k: lidarrSettings.is4k,
+          isDefault: lidarrSettings.isDefault,
+          activeDirectory: lidarrSettings.activeDirectory,
+          activeProfileId: lidarrSettings.activeProfileId,
+          activeProfileName: lidarrSettings.activeProfileName,
+          activeMetadataProfileId: lidarrSettings.activeMetadataProfileId,
+          activeMetadataProfileName: lidarrSettings.activeMetadataProfileName,
+          activeTags: lidarrSettings.tags,
+          syncEnabled: lidarrSettings.syncEnabled,
+          preventSearch: lidarrSettings.preventSearch,
+          tagRequests: lidarrSettings.tagRequests,
         },
         profiles: profiles.map((profile) => ({
+          id: profile.id,
+          name: profile.name,
+        })),
+        metadataProfiles: metadataProfiles.map((profile) => ({
           id: profile.id,
           name: profile.name,
         })),
@@ -158,56 +92,51 @@ serviceRoutes.get<{ sonarrId: string }>(
           path: folder.path,
           totalSpace: folder.totalSpace,
         })),
-        languageProfiles: languageProfiles,
         tags,
       } as ServiceCommonServerWithDetails);
     } catch (e) {
+      logger.error('Failed to fetch Lidarr server details', {
+        label: 'API',
+        message: e.message,
+      });
       next({ status: 500, message: e.message });
     }
   }
 );
 
-serviceRoutes.get<{ tmdbId: string }>(
-  '/sonarr/lookup/:tmdbId',
+/** Look up an artist in Lidarr by its MusicBrainz MBID. */
+serviceRoutes.get<{ mbid: string }>(
+  '/lidarr/lookup/:mbid',
   async (req, res, next) => {
     const settings = getSettings();
-    const tmdb = new TheMovieDb();
+    const lidarrSettings = settings.lidarr[0];
 
-    const sonarrSettings = settings.sonarr[0];
-
-    if (!sonarrSettings) {
-      logger.error('No sonarr server has been setup', {
+    if (!lidarrSettings) {
+      logger.error('No Lidarr server has been setup', {
         label: 'Media Request',
       });
       return next({
         status: 404,
-        message: 'No sonarr server has been setup',
+        message: 'No Lidarr server has been setup',
       });
     }
 
-    const sonarr = new SonarrAPI({
-      apiKey: sonarrSettings.apiKey,
-      url: SonarrAPI.buildUrl(sonarrSettings, '/api/v3'),
+    const lidarr = new LidarrAPI({
+      apiKey: lidarrSettings.apiKey,
+      url: LidarrAPI.buildUrl(lidarrSettings, '/api/v1'),
     });
 
     try {
-      const tv = await tmdb.getTvShow({
-        tvId: Number(req.params.tmdbId),
-        language: 'en',
-      });
-
-      const response = await sonarr.getSeriesByTitle(tv.name);
-
+      const response = await lidarr.getArtistByMbid(req.params.mbid);
       return res.status(200).json(response);
     } catch (e) {
-      logger.error('Failed to fetch tvdb search results', {
+      logger.error('Failed to fetch Lidarr artist lookup', {
         label: 'Media Request',
         message: e.message,
       });
-
       return next({
         status: 500,
-        message: 'Something went wrong trying to fetch series information',
+        message: 'Something went wrong trying to fetch artist information',
       });
     }
   }

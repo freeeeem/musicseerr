@@ -482,7 +482,6 @@ router.get<{ id: string }, UserRequestsResponse>(
       const [requests, requestCount] = await getRepository(MediaRequest)
         .createQueryBuilder('request')
         .leftJoinAndSelect('request.media', 'media')
-        .leftJoinAndSelect('request.seasons', 'seasons')
         .leftJoinAndSelect('request.modifiedBy', 'modifiedBy')
         .leftJoinAndSelect('request.requestedBy', 'requestedBy')
         .andWhere('requestedBy.id = :id', {
@@ -886,39 +885,45 @@ router.get<{ id: string }, UserWatchDataResponse>(
       const watchStats = await tautulli.getUserWatchStats(user);
       const watchHistory = await tautulli.getUserWatchHistory(user);
 
+      // Music only: Tautulli reports music plays as 'track' history items,
+      // whose grandparent_rating_key is the artist and parent_rating_key the album
       const recentlyWatched = sortBy(
         await getRepository(Media).find({
           where: [
             {
-              mediaType: MediaType.MOVIE,
+              mediaType: MediaType.ARTIST,
               ratingKey: In(
                 watchHistory
-                  .filter((record) => record.media_type === 'movie')
-                  .map((record) => record.rating_key)
+                  .filter((record) => record.media_type === 'track')
+                  .map((record) => record.grandparent_rating_key)
+                  .filter((key) => !!key)
               ),
             },
             {
-              mediaType: MediaType.MOVIE,
+              mediaType: MediaType.ARTIST,
               ratingKey4k: In(
                 watchHistory
-                  .filter((record) => record.media_type === 'movie')
-                  .map((record) => record.rating_key)
+                  .filter((record) => record.media_type === 'track')
+                  .map((record) => record.grandparent_rating_key)
+                  .filter((key) => !!key)
               ),
             },
             {
-              mediaType: MediaType.TV,
+              mediaType: MediaType.ALBUM,
               ratingKey: In(
                 watchHistory
-                  .filter((record) => record.media_type === 'episode')
-                  .map((record) => record.grandparent_rating_key)
+                  .filter((record) => record.media_type === 'track')
+                  .map((record) => record.parent_rating_key)
+                  .filter((key) => !!key)
               ),
             },
             {
-              mediaType: MediaType.TV,
+              mediaType: MediaType.ALBUM,
               ratingKey4k: In(
                 watchHistory
-                  .filter((record) => record.media_type === 'episode')
-                  .map((record) => record.grandparent_rating_key)
+                  .filter((record) => record.media_type === 'track')
+                  .map((record) => record.parent_rating_key)
+                  .filter((key) => !!key)
               ),
             },
           ],
@@ -928,16 +933,17 @@ router.get<{ id: string }, UserWatchDataResponse>(
             findIndex(
               watchHistory,
               (record) =>
-                (!!media.ratingKey &&
+                record.media_type === 'track' &&
+                ((!!media.ratingKey &&
                   parseInt(media.ratingKey) ===
-                    (record.media_type === 'movie'
-                      ? record.rating_key
-                      : record.grandparent_rating_key)) ||
-                (!!media.ratingKey4k &&
-                  parseInt(media.ratingKey4k) ===
-                    (record.media_type === 'movie'
-                      ? record.rating_key
-                      : record.grandparent_rating_key))
+                    (media.mediaType === MediaType.ARTIST
+                      ? record.grandparent_rating_key
+                      : record.parent_rating_key)) ||
+                  (!!media.ratingKey4k &&
+                    parseInt(media.ratingKey4k) ===
+                      (media.mediaType === MediaType.ARTIST
+                        ? record.grandparent_rating_key
+                        : record.parent_rating_key)))
             ),
         ]
       );
@@ -984,54 +990,22 @@ router.get<{ id: string }, WatchlistResponse>(
 
     const user = await getRepository(User).findOneOrFail({
       where: { id: Number(req.params.id) },
-      select: ['id', 'plexToken'],
+      select: ['id'],
     });
 
-    if (user) {
-      const [result, total] = await getRepository(Watchlist).findAndCount({
-        where: { requestedBy: { id: user?.id } },
-        relations: {
-          /*requestedBy: true,media:true*/
-        },
-        // loadRelationIds: true,
-        take: itemsPerPage,
-        skip: offset,
-      });
-      if (total) {
-        return res.json({
-          page: page,
-          totalPages: Math.ceil(total / itemsPerPage),
-          totalResults: total,
-          results: result,
-        });
-      }
-    }
-
-    // We will just return an empty array if the user has no Plex token
-    if (!user.plexToken) {
-      return res.json({
-        page: 1,
-        totalPages: 1,
-        totalResults: 0,
-        results: [],
-      });
-    }
-
-    const plexTV = new PlexTvAPI(user.plexToken);
-
-    const watchlist = await plexTV.getWatchlist({ offset });
+    // Plex watchlists only cover movies/shows, so the music-only watchlist
+    // is served entirely from the local Watchlist table.
+    const [result, total] = await getRepository(Watchlist).findAndCount({
+      where: { requestedBy: { id: user.id } },
+      take: itemsPerPage,
+      skip: offset,
+    });
 
     return res.json({
       page,
-      totalPages: Math.ceil(watchlist.totalSize / itemsPerPage),
-      totalResults: watchlist.totalSize,
-      results: watchlist.items.map((item) => ({
-        id: item.tmdbId,
-        ratingKey: item.ratingKey,
-        title: item.title,
-        mediaType: item.type === 'show' ? 'tv' : 'movie',
-        tmdbId: item.tmdbId,
-      })),
+      totalPages: Math.max(1, Math.ceil(total / itemsPerPage)),
+      totalResults: total,
+      results: result,
     });
   }
 );

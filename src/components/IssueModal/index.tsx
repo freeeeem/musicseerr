@@ -1,15 +1,17 @@
 import CreateIssueModal from '@app/components/IssueModal/CreateIssueModal';
 import { Transition } from '@headlessui/react';
+import type { MediaType } from '@server/constants/media';
 
 interface IssueModalProps {
   show?: boolean;
   onCancel: () => void;
-  mediaType: 'movie' | 'tv';
-  tmdbId: number;
+  mediaType: MediaType;
+  /** MusicBrainz MBID of the artist or release group (album). */
+  mbid: string;
   issueId?: never;
 }
 
-const IssueModal = ({ show, mediaType, onCancel, tmdbId }: IssueModalProps) => (
+const IssueModal = ({ show, mediaType, onCancel, mbid }: IssueModalProps) => (
   <Transition
     as="div"
     enter="transition-opacity duration-300"
@@ -20,11 +22,7 @@ const IssueModal = ({ show, mediaType, onCancel, tmdbId }: IssueModalProps) => (
     leaveTo="opacity-0"
     show={show}
   >
-    <CreateIssueModal
-      mediaType={mediaType}
-      onCancel={onCancel}
-      tmdbId={tmdbId}
-    />
+    <CreateIssueModal mediaType={mediaType} onCancel={onCancel} mbid={mbid} />
   </Transition>
 );
 

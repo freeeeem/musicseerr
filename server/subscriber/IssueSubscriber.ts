@@ -1,7 +1,8 @@
-import TheMovieDb from '@server/api/themoviedb';
+import MusicBrainzAPI from '@server/api/musicbrainz';
 import { IssueStatus, IssueType, IssueTypeName } from '@server/constants/issue';
 import { MediaType } from '@server/constants/media';
 import Issue from '@server/entity/Issue';
+import type Media from '@server/entity/Media';
 import notificationManager, { Notification } from '@server/lib/notifications';
 import { Permission } from '@server/lib/permissions';
 import logger from '@server/logger';
@@ -13,6 +14,28 @@ import type {
 } from 'typeorm';
 import { EventSubscriber } from 'typeorm';
 
+export const getMediaTitleAndImage = async (
+  media: Media
+): Promise<{ title: string; image?: string }> => {
+  const mb = new MusicBrainzAPI();
+
+  if (media.mediaType === MediaType.ARTIST) {
+    const artist = await mb.lookupArtist(media.mbid);
+    return { title: artist?.name ?? media.mbid };
+  }
+
+  const releaseGroup = await mb.lookupReleaseGroup(media.mbid);
+  const artistName = (releaseGroup?.['artist-credit'] ?? [])
+    .map((c) => c.name)
+    .join('');
+  const albumTitle = releaseGroup?.title ?? media.mbid;
+
+  return {
+    title: artistName ? `${artistName} - ${albumTitle}` : albumTitle,
+    image: MusicBrainzAPI.getReleaseGroupCoverUrl(media.mbid, 500),
+  };
+};
+
 @EventSubscriber()
 export class IssueSubscriber implements EntitySubscriberInterface<Issue> {
   public listenTo(): typeof Issue {
@@ -20,43 +43,11 @@ export class IssueSubscriber implements EntitySubscriberInterface<Issue> {
   }
 
   private async sendIssueNotification(entity: Issue, type: Notification) {
-    let title: string;
-    let image: string;
-    const tmdb = new TheMovieDb();
-
     try {
-      if (entity.media.mediaType === MediaType.MOVIE) {
-        const movie = await tmdb.getMovie({ movieId: entity.media.tmdbId });
-
-        title = `${movie.title}${
-          movie.release_date ? ` (${movie.release_date.slice(0, 4)})` : ''
-        }`;
-        image = `https://image.tmdb.org/t/p/w600_and_h900_bestv2${movie.poster_path}`;
-      } else {
-        const tvshow = await tmdb.getTvShow({ tvId: entity.media.tmdbId });
-
-        title = `${tvshow.name}${
-          tvshow.first_air_date ? ` (${tvshow.first_air_date.slice(0, 4)})` : ''
-        }`;
-        image = `https://image.tmdb.org/t/p/w600_and_h900_bestv2${tvshow.poster_path}`;
-      }
+      const { title, image } = await getMediaTitleAndImage(entity.media);
 
       const [firstComment] = sortBy(entity.comments, 'id');
       const extra: { name: string; value: string }[] = [];
-
-      if (entity.media.mediaType === MediaType.TV && entity.problemSeason > 0) {
-        extra.push({
-          name: 'Affected Season',
-          value: entity.problemSeason.toString(),
-        });
-
-        if (entity.problemEpisode > 0) {
-          extra.push({
-            name: 'Affected Episode',
-            value: entity.problemEpisode.toString(),
-          });
-        }
-      }
 
       notificationManager.sendNotification(type, {
         event:

@@ -1,8 +1,3 @@
-import TheMovieDb from '@server/api/themoviedb';
-import type {
-  TmdbMovieDetails,
-  TmdbTvDetails,
-} from '@server/api/themoviedb/interfaces';
 import { MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import { MediaRequest } from '@server/entity/MediaRequest';
@@ -46,8 +41,7 @@ overrideRuleRoutes.post<
     profileId?: number;
     rootFolder?: string;
     tags?: string;
-    radarrServiceId?: number;
-    sonarrServiceId?: number;
+    lidarrServiceId?: number;
   }
 >('/', isAuthenticated(Permission.ADMIN), async (req, res, next) => {
   const overrideRuleRepository = getRepository(OverrideRule);
@@ -61,8 +55,7 @@ overrideRuleRoutes.post<
       profileId: req.body.profileId,
       rootFolder: req.body.rootFolder,
       tags: req.body.tags,
-      radarrServiceId: req.body.radarrServiceId,
-      sonarrServiceId: req.body.sonarrServiceId,
+      lidarrServiceId: req.body.lidarrServiceId,
     });
 
     const newRule = await overrideRuleRepository.save(rule);
@@ -79,7 +72,7 @@ overrideRuleRoutes.post<
   {
     mediaType: MediaType;
     is4k: boolean;
-    tmdbId: number;
+    mbid: string;
     requestUser: number;
     requestId: number | null;
     tags?: number[] | null;
@@ -92,17 +85,6 @@ overrideRuleRoutes.post<
   }),
   async (req, res, next) => {
     try {
-      const tmdb = new TheMovieDb();
-      let tmdbMedia: TmdbMovieDetails | TmdbTvDetails;
-      try {
-        tmdbMedia =
-          req.body.mediaType === MediaType.MOVIE
-            ? await tmdb.getMovie({ movieId: req.body.tmdbId })
-            : await tmdb.getTvShow({ tvId: req.body.tmdbId });
-      } catch {
-        return next({ status: 404, message: 'Media not found' });
-      }
-
       const userRepository = getRepository(User);
       const requestRepository = getRepository(MediaRequest);
 
@@ -121,7 +103,7 @@ overrideRuleRoutes.post<
 
         if (
           (request.requestedBy.id !== req.user?.id ||
-            (req.body.mediaType !== MediaType.TV &&
+            (req.body.mediaType !== MediaType.ALBUM &&
               !req.user?.hasPermission(Permission.REQUEST_ADVANCED))) &&
           !req.user?.hasPermission(Permission.MANAGE_REQUESTS)
         ) {
@@ -176,7 +158,7 @@ overrideRuleRoutes.post<
       const overrideRulesResult: OverrideRulesResult = await overrideRules({
         mediaType: req.body.mediaType,
         is4k: req.body.is4k,
-        tmdbMedia,
+        mbid: req.body.mbid,
         requestUser: ruleUser,
         tags: req.body.tags,
         serviceId: req.body.serviceId,
@@ -187,7 +169,7 @@ overrideRuleRoutes.post<
       logger.error('Something went wrong evaluating override rules', {
         label: 'API',
         errorMessage: e.message,
-        tmdbId: req.body.tmdbId,
+        mbid: req.body.mbid,
       });
       next({ status: 500, message: 'Unable to evaluate override rules.' });
     }
@@ -205,8 +187,7 @@ overrideRuleRoutes.put<
     profileId?: number;
     rootFolder?: string;
     tags?: string;
-    radarrServiceId?: number;
-    sonarrServiceId?: number;
+    lidarrServiceId?: number;
   }
 >('/:ruleId', isAuthenticated(Permission.ADMIN), async (req, res, next) => {
   const overrideRuleRepository = getRepository(OverrideRule);
@@ -229,8 +210,7 @@ overrideRuleRoutes.put<
     rule.profileId = req.body.profileId;
     rule.rootFolder = req.body.rootFolder;
     rule.tags = req.body.tags;
-    rule.radarrServiceId = req.body.radarrServiceId;
-    rule.sonarrServiceId = req.body.sonarrServiceId;
+    rule.lidarrServiceId = req.body.lidarrServiceId;
 
     const newRule = await overrideRuleRepository.save(rule);
 

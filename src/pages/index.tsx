@@ -1,8 +1,14 @@
-import Discover from '@app/components/Discover';
-import type { NextPage } from 'next';
+import type { GetServerSideProps, NextPage } from 'next';
 
-const Index: NextPage = () => {
-  return <Discover />;
+const HomePage: NextPage = () => null;
+
+export const getServerSideProps: GetServerSideProps = async () => {
+  return {
+    redirect: {
+      destination: '/discover',
+      permanent: false,
+    },
+  };
 };
 
-export default Index;
+export default HomePage;

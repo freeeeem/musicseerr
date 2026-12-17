@@ -14,11 +14,6 @@ const credentials = {
 
 export const allowlistedSettings = {
   locale: 'de',
-  discoverRegion: 'DE',
-  streamingRegion: 'DE',
-  originalLanguage: 'de',
-  watchlistSyncMovies: true,
-  watchlistSyncTv: false,
 };
 
 export async function seedUserSettings(email: string): Promise<User> {

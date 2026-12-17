@@ -44,15 +44,6 @@ export class UserSettings {
   public locale?: string;
 
   @Column({ nullable: true })
-  public discoverRegion?: string;
-
-  @Column({ nullable: true })
-  public streamingRegion?: string;
-
-  @Column({ nullable: true })
-  public originalLanguage?: string;
-
-  @Column({ nullable: true })
   public pgpKey?: string;
 
   @Column({ type: 'text', nullable: true, transformer: jsonArrayTransformer })
@@ -78,12 +69,6 @@ export class UserSettings {
 
   @Column({ nullable: true })
   public telegramSendSilently?: boolean;
-
-  @Column({ nullable: true })
-  public watchlistSyncMovies?: boolean;
-
-  @Column({ nullable: true })
-  public watchlistSyncTv?: boolean;
 
   @Column({
     type: 'text',

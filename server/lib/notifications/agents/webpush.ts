@@ -76,9 +76,9 @@ class WebPushAgent
     const { embedPoster } = getSettings().notifications.agents.webpush;
 
     const mediaType = payload.media
-      ? payload.media.mediaType === MediaType.MOVIE
-        ? intl.formatMessage(globalMessages.movie)
-        : intl.formatMessage(globalMessages.series)
+      ? payload.media.mediaType === MediaType.ARTIST
+        ? intl.formatMessage(globalMessages.artist)
+        : intl.formatMessage(globalMessages.album)
       : undefined;
     const is4k = payload.request?.is4k;
     const quality = is4k ? '4K ' : '';
@@ -174,7 +174,7 @@ class WebPushAgent
     const actionUrl = payload.issue
       ? `/issues/${payload.issue.id}`
       : payload.media
-        ? `/${payload.media.mediaType}/${payload.media.tmdbId}`
+        ? `/${payload.media.mediaType}/${payload.media.mbid}`
         : undefined;
 
     const actionUrlTitle = actionUrl

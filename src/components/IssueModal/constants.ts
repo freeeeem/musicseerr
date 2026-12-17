@@ -1,5 +1,6 @@
 import defineMessages from '@app/utils/defineMessages';
 import { IssueType } from '@server/constants/issue';
+import type { MediaType } from '@server/constants/media';
 import type { MessageDescriptor } from 'react-intl';
 
 const messages = defineMessages('components.IssueModal', {
@@ -12,7 +13,7 @@ const messages = defineMessages('components.IssueModal', {
 interface IssueOption {
   name: MessageDescriptor;
   issueType: IssueType;
-  mediaType?: 'movie' | 'tv';
+  mediaType?: MediaType;
 }
 
 export const issueOptions: IssueOption[] = [

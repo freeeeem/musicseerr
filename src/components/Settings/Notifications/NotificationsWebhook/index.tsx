@@ -37,9 +37,7 @@ const defaultPayload = {
   image: '{{image}}',
   '{{media}}': {
     media_type: '{{media_type}}',
-    imdbId: '{{media_imdbid}}',
-    tmdbId: '{{media_tmdbid}}',
-    tvdbId: '{{media_tvdbid}}',
+    mbid: '{{media_mbid}}',
     jellyfinMediaId: '{{media_jellyfinMediaId}}',
     status: '{{media_status}}',
     status4k: '{{media_status4k}}',

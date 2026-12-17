@@ -1,5 +1,5 @@
 import type { QualityProfile, RootFolder, Tag } from '@server/api/servarr/base';
-import type { LanguageProfile } from '@server/api/servarr/sonarr';
+import type { LidarrMetadataProfile } from '@server/api/servarr/lidarr';
 
 export interface ServiceCommonServer {
   id: number;
@@ -7,19 +7,20 @@ export interface ServiceCommonServer {
   is4k: boolean;
   isDefault: boolean;
   activeProfileId: number;
+  activeProfileName?: string;
   activeDirectory: string;
-  activeLanguageProfileId?: number;
-  activeAnimeProfileId?: number;
-  activeAnimeDirectory?: string;
-  activeAnimeLanguageProfileId?: number;
+  activeMetadataProfileId?: number;
+  activeMetadataProfileName?: string;
   activeTags: number[];
-  activeAnimeTags?: number[];
+  syncEnabled?: boolean;
+  preventSearch?: boolean;
+  tagRequests?: boolean;
 }
 
 export interface ServiceCommonServerWithDetails {
   server: ServiceCommonServer;
   profiles: QualityProfile[];
   rootFolders: Partial<RootFolder>[];
-  languageProfiles?: LanguageProfile[];
+  metadataProfiles?: LidarrMetadataProfile[];
   tags: Tag[];
 }

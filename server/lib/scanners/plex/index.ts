@@ -1,19 +1,10 @@
-import animeList from '@server/api/animelist';
-import { getMetadataProvider } from '@server/api/metadata';
+import MusicBrainzAPI from '@server/api/musicbrainz';
 import type { PlexLibraryItem, PlexMetadata } from '@server/api/plexapi';
 import PlexAPI from '@server/api/plexapi';
-import TheMovieDb from '@server/api/themoviedb';
-import { ANIME_KEYWORD_ID } from '@server/api/themoviedb/constants';
-import type {
-  TmdbKeyword,
-  TmdbTvDetails,
-  TmdbTvScanDetails,
-} from '@server/api/themoviedb/interfaces';
+import { MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import { User } from '@server/entity/User';
 import type {
-  MediaIds,
-  ProcessableSeason,
   RunnableScanner,
   StatusBase,
 } from '@server/lib/scanners/baseScanner';
@@ -22,24 +13,20 @@ import type { Library } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import { uniqWith } from 'lodash';
 
-const imdbRegex = new RegExp(/imdb:\/\/(tt[0-9]+)/);
-const tmdbRegex = new RegExp(/tmdb:\/\/([0-9]+)/);
-const tvdbRegex = new RegExp(/tvdb:\/\/([0-9]+)/);
-const tmdbShowRegex = new RegExp(/themoviedb:\/\/([0-9]+)/);
-const plexRegex = new RegExp(/plex:\/\//);
-const plexCustomProviderRegex = new RegExp(
-  /tv\.plex\.agents\.custom(\.[a-zA-Z0-9]+)+:\/\//
-);
-// Hama agent uses ASS naming, see details here:
-// https://github.com/ZeroQI/Absolute-Series-Scanner/blob/master/README.md#forcing-the-movieseries-id
-const hamaTvdbRegex = new RegExp(/hama:\/\/tvdb[0-9]?-([0-9]+)/);
-const hamaAnidbRegex = new RegExp(/hama:\/\/anidb[0-9]?-([0-9]+)/);
-const HAMA_AGENT = 'com.plexapp.agents.hama';
+const mbidRegex =
+  /mbid:\/\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/;
 
 type SyncStatus = StatusBase & {
   currentLibrary: Library;
   libraries: Library[];
 };
+
+const normalize = (value: string): string =>
+  value
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
 
 class PlexScanner
   extends BaseScanner<PlexLibraryItem>
@@ -49,6 +36,7 @@ class PlexScanner
   private libraries: Library[];
   private currentLibrary: Library;
   private isRecentOnly = false;
+  private musicBrainz: MusicBrainzAPI;
 
   public constructor(isRecentOnly = false) {
     super('Plex Scan', { bundleSize: 50 });
@@ -80,15 +68,12 @@ class PlexScanner
       }
 
       this.plexClient = new PlexAPI({ plexToken: admin.plexToken });
+      this.musicBrainz = new MusicBrainzAPI();
 
+      // Music only: scan enabled music (artist) libraries
       this.libraries = settings.plex.libraries.filter(
-        (library) => library.enabled
+        (library) => library.enabled && library.type === 'music'
       );
-
-      const hasHama = await this.hasHamaAgent();
-      if (hasHama) {
-        await animeList.sync();
-      }
 
       if (this.isRecentOnly) {
         for (const library of this.libraries) {
@@ -106,21 +91,10 @@ class PlexScanner
                   addedAt: library.lastScan - 1000 * 60 * 10,
                 }
               : undefined,
-            library.type
+            'artist'
           );
 
-          // Bundle items up by rating keys
           this.items = uniqWith(libraryItems, (mediaA, mediaB) => {
-            if (mediaA.grandparentRatingKey && mediaB.grandparentRatingKey) {
-              return (
-                mediaA.grandparentRatingKey === mediaB.grandparentRatingKey
-              );
-            }
-
-            if (mediaA.parentRatingKey && mediaB.parentRatingKey) {
-              return mediaA.parentRatingKey === mediaB.parentRatingKey;
-            }
-
             return mediaA.ratingKey === mediaB.ratingKey;
           });
 
@@ -208,17 +182,32 @@ class PlexScanner
     );
   }
 
+  /**
+   * Pull a MusicBrainz MBID out of a Plex guid / Guid list, if present.
+   */
+  private extractMbid(item: PlexLibraryItem | PlexMetadata): string | null {
+    const guidMatch = item.guid?.match(mbidRegex);
+    if (guidMatch) {
+      return guidMatch[1];
+    }
+
+    const guids = 'Guid' in item && Array.isArray(item.Guid) ? item.Guid : [];
+    for (const ref of guids) {
+      const match = ref.id?.match(mbidRegex);
+      if (match) {
+        return match[1];
+      }
+    }
+
+    return null;
+  }
+
   private async processItem(plexitem: PlexLibraryItem) {
     try {
-      if (plexitem.type === 'movie') {
-        await this.processPlexMovie(plexitem);
-      } else if (
-        plexitem.type === 'show' ||
-        plexitem.type === 'episode' ||
-        plexitem.type === 'season'
-      ) {
-        await this.processPlexShow(plexitem);
+      if (plexitem.type !== 'artist') {
+        return;
       }
+      await this.processPlexArtist(plexitem);
     } catch (e) {
       this.log('Failed to process Plex media', 'error', {
         errorMessage: e.message,
@@ -227,367 +216,106 @@ class PlexScanner
     }
   }
 
-  private async processPlexMovie(plexitem: PlexLibraryItem) {
-    const mediaIds = await this.getMediaIds(plexitem);
+  private async processPlexArtist(plexitem: PlexLibraryItem) {
+    // Make sure we have the Guid list (library contents include it, but be safe)
+    const metadata =
+      plexitem.Guid && plexitem.Guid.length > 0
+        ? plexitem
+        : await this.plexClient.getMetadata(plexitem.ratingKey);
 
-    const has4k = plexitem.Media.some(
-      (media) => media.videoResolution === '4k'
-    );
+    const mbid = this.extractMbid(metadata);
 
-    await this.processMovie(mediaIds.tmdbId, {
-      is4k: has4k && this.enable4kMovie,
-      mediaAddedAt: new Date(plexitem.addedAt * 1000),
-      ratingKey: plexitem.ratingKey,
-      title: plexitem.title,
-    });
-  }
-
-  private async processPlexMovieByTmdbId(
-    plexitem: PlexMetadata,
-    tmdbId: number
-  ) {
-    const has4k = plexitem.Media.some(
-      (media) => media.videoResolution === '4k'
-    );
-
-    await this.processMovie(tmdbId, {
-      is4k: has4k && this.enable4kMovie,
-      mediaAddedAt: new Date(plexitem.addedAt * 1000),
-      ratingKey: plexitem.ratingKey,
-      title: plexitem.title,
-    });
-  }
-
-  private async getTvShow({
-    tmdbId,
-    tvdbId,
-  }: {
-    tmdbId?: number;
-    tvdbId?: number;
-  }): Promise<TmdbTvScanDetails | TmdbTvDetails> {
-    let tvShow;
-
-    if (tmdbId) {
-      tvShow = await this.tmdb.getTvShowForScan({
-        tvId: Number(tmdbId),
-      });
-    } else if (tvdbId) {
-      tvShow = await this.tmdb.getShowByTvdbIdForScan({
-        tvdbId: Number(tvdbId),
-      });
-    } else {
-      throw new Error('No ID provided');
-    }
-
-    const metadataProvider = tvShow.keywords.results.some(
-      (keyword: TmdbKeyword) => keyword.id === ANIME_KEYWORD_ID
-    )
-      ? await getMetadataProvider('anime')
-      : await getMetadataProvider('tv');
-
-    if (!(metadataProvider instanceof TheMovieDb)) {
-      tvShow = await metadataProvider.getTvShow({
-        tvId: Number(tmdbId),
-      });
-    }
-
-    return tvShow;
-  }
-
-  private async processPlexShow(plexitem: PlexLibraryItem) {
-    const ratingKey =
-      plexitem.grandparentRatingKey ??
-      plexitem.parentRatingKey ??
-      plexitem.ratingKey;
-    const metadata = await this.plexClient.getMetadata(ratingKey, {
-      includeChildren: true,
-    });
-
-    const mediaIds = await this.getMediaIds(metadata);
-
-    // If the media is from HAMA, and doesn't have a TVDb ID, we will treat it
-    // as a special HAMA movie
-    if (mediaIds.tmdbId && !mediaIds.tvdbId && mediaIds.isHama) {
-      this.processHamaMovie(metadata, mediaIds.tmdbId);
+    if (!mbid) {
+      this.log(
+        `No MusicBrainz ID found for artist: ${plexitem.title}. Skipping`,
+        'debug'
+      );
       return;
     }
 
-    // If the media is from HAMA and we have a TVDb ID, we will attempt
-    // to process any specials that may exist
-    if (mediaIds.tvdbId && mediaIds.isHama) {
-      await this.processHamaSpecials(metadata, mediaIds.tvdbId);
-    }
-
-    const tvShow = await this.getTvShow({
-      tmdbId: mediaIds.tmdbId,
+    await this.processMedia(mbid, MediaType.ARTIST, {
+      mediaAddedAt: new Date(plexitem.addedAt * 1000),
+      ratingKey: plexitem.ratingKey,
+      title: plexitem.title,
+      hasFile: true,
     });
 
-    const seasons = tvShow.seasons;
-    const processableSeasons: ProcessableSeason[] = [];
+    // Best-effort: match the artist's albums in Plex to MusicBrainz release groups
+    await this.processArtistAlbums(plexitem, metadata);
+  }
 
-    const settings = getSettings();
-    const filteredSeasons = settings.main.enableSpecialEpisodes
-      ? seasons
-      : seasons.filter((sn) => sn.season_number !== 0);
+  private async processArtistAlbums(
+    artistItem: PlexLibraryItem,
+    artistMetadata: PlexLibraryItem | PlexMetadata
+  ) {
+    let albums: PlexMetadata[] = [];
+    try {
+      albums = await this.plexClient.getChildrenMetadata(artistItem.ratingKey);
+    } catch (e) {
+      this.log(
+        `Failed to fetch albums for artist: ${artistItem.title}`,
+        'debug',
+        { errorMessage: e.message }
+      );
+      return;
+    }
 
-    for (const season of filteredSeasons) {
-      const matchedPlexSeason = metadata.Children?.Metadata.find(
-        (md) => Number(md.index) === season.season_number
+    for (const album of albums) {
+      if (album.type !== 'album') {
+        continue;
+      }
+
+      try {
+        let mbid = this.extractMbid(album);
+
+        if (!mbid) {
+          // Best-effort fallback: match "Artist - Album Title" against MusicBrainz
+          mbid = await this.matchAlbumByTitle(
+            artistMetadata.title,
+            album.title
+          );
+        }
+
+        if (!mbid) {
+          this.log(
+            `No MusicBrainz ID found for album: ${album.title}. Skipping`,
+            'debug'
+          );
+          continue;
+        }
+
+        await this.processMedia(mbid, MediaType.ALBUM, {
+          mediaAddedAt: new Date(album.addedAt * 1000),
+          ratingKey: album.ratingKey,
+          title: `${artistMetadata.title} - ${album.title}`,
+          hasFile: true,
+        });
+      } catch (e) {
+        this.log(`Failed to process Plex album: ${album.title}`, 'error', {
+          errorMessage: e.message,
+        });
+      }
+    }
+  }
+
+  private async matchAlbumByTitle(
+    artistName: string,
+    albumTitle: string
+  ): Promise<string | null> {
+    try {
+      const { releaseGroups } = await this.musicBrainz.searchReleaseGroups(
+        `${artistName} - ${albumTitle}`,
+        1,
+        5
       );
 
-      if (matchedPlexSeason) {
-        // If we have a matched Plex season, get its children metadata so we can check details
-        const episodes = await this.plexClient.getChildrenMetadata(
-          matchedPlexSeason.ratingKey
-        );
-        // Total episodes that are in standard definition (not 4k)
-        const totalStandard = episodes.filter((episode) =>
-          !this.enable4kShow
-            ? true
-            : episode.Media.some((media) => media.videoResolution !== '4k')
-        ).length;
+      const wanted = normalize(albumTitle);
+      const hit = releaseGroups.find((rg) => normalize(rg.title) === wanted);
 
-        // Total episodes that are in 4k
-        const total4k = this.enable4kShow
-          ? episodes.filter((episode) =>
-              episode.Media.some((media) => media.videoResolution === '4k')
-            ).length
-          : 0;
-
-        processableSeasons.push({
-          seasonNumber: season.season_number,
-          episodes: totalStandard,
-          episodes4k: total4k,
-          totalEpisodes: season.episode_count,
-        });
-      } else {
-        processableSeasons.push({
-          seasonNumber: season.season_number,
-          episodes: 0,
-          episodes4k: 0,
-          totalEpisodes: season.episode_count,
-        });
-      }
+      return (hit ?? releaseGroups[0])?.id ?? null;
+    } catch {
+      return null;
     }
-
-    await this.processShow(
-      mediaIds.tmdbId,
-      mediaIds.tvdbId ?? tvShow.external_ids.tvdb_id,
-      processableSeasons,
-      {
-        mediaAddedAt: new Date(metadata.addedAt * 1000),
-        ratingKey: ratingKey,
-        title: metadata.title,
-      }
-    );
-  }
-
-  private async getMediaIds(plexitem: PlexLibraryItem): Promise<MediaIds> {
-    const mediaIds: Partial<MediaIds> = {};
-    // Check if item is using new plex movie/tv agent
-    if (
-      plexitem.guid.match(plexRegex) ||
-      plexitem.guid.match(plexCustomProviderRegex)
-    ) {
-      const metadata =
-        plexitem.Guid && plexitem.Guid.length > 0
-          ? plexitem
-          : await this.plexClient.getMetadata(plexitem.ratingKey);
-
-      // If there is no Guid field at all, then we bail
-      if (!metadata.Guid) {
-        throw new Error(
-          'No Guid metadata for this title. Skipping. (Try refreshing the metadata in Plex for this media!)'
-        );
-      }
-
-      // Map all IDs to MediaId object
-      metadata.Guid.forEach((ref) => {
-        if (ref.id.match(imdbRegex)) {
-          mediaIds.imdbId = ref.id.match(imdbRegex)?.[1] ?? undefined;
-        } else if (ref.id.match(tmdbRegex)) {
-          const tmdbMatch = ref.id.match(tmdbRegex)?.[1];
-          mediaIds.tmdbId = Number(tmdbMatch);
-        } else if (ref.id.match(tvdbRegex)) {
-          const tvdbMatch = ref.id.match(tvdbRegex)?.[1];
-          mediaIds.tvdbId = Number(tvdbMatch);
-        }
-      });
-
-      // If we got an IMDb ID, but no TMDB ID, lookup the TMDB ID with the IMDb ID
-      if (mediaIds.imdbId && !mediaIds.tmdbId) {
-        mediaIds.tmdbId = await this.tmdb.resolveImdbIdForScan({
-          imdbId: mediaIds.imdbId,
-        });
-      }
-
-      if (mediaIds.tvdbId && !mediaIds.tmdbId) {
-        const show = await this.tmdb.getShowByTvdbIdForScan({
-          tvdbId: mediaIds.tvdbId,
-        });
-        mediaIds.tmdbId = show.id;
-      }
-
-      // Check if the agent is IMDb
-    } else if (plexitem.guid.match(imdbRegex)) {
-      const imdbMatch = plexitem.guid.match(imdbRegex);
-      if (imdbMatch) {
-        mediaIds.imdbId = imdbMatch[1];
-        mediaIds.tmdbId = await this.tmdb.resolveImdbIdForScan({
-          imdbId: mediaIds.imdbId,
-        });
-      }
-      // Check if the agent is TMDB
-    } else if (plexitem.guid.match(tmdbRegex)) {
-      const tmdbMatch = plexitem.guid.match(tmdbRegex);
-      if (tmdbMatch) {
-        mediaIds.tmdbId = Number(tmdbMatch[1]);
-      }
-      // Check if the agent is TVDb
-    } else if (plexitem.guid.match(tvdbRegex)) {
-      const matchedtvdb = plexitem.guid.match(tvdbRegex);
-
-      // If we can find a tvdb Id, use it to resolve the tmdb id
-      if (matchedtvdb) {
-        const show = await this.tmdb.getShowByTvdbIdForScan({
-          tvdbId: Number(matchedtvdb[1]),
-        });
-
-        mediaIds.tvdbId = Number(matchedtvdb[1]);
-        mediaIds.tmdbId = show.id;
-      }
-      // Check if the agent (for shows) is TMDB
-    } else if (plexitem.guid.match(tmdbShowRegex)) {
-      const matchedtmdb = plexitem.guid.match(tmdbShowRegex);
-      if (matchedtmdb) {
-        mediaIds.tmdbId = Number(matchedtmdb[1]);
-      }
-      // Check for HAMA (with TVDb guid)
-    } else if (plexitem.guid.match(hamaTvdbRegex)) {
-      const matchedtvdb = plexitem.guid.match(hamaTvdbRegex);
-
-      if (matchedtvdb) {
-        const show = await this.tmdb.getShowByTvdbIdForScan({
-          tvdbId: Number(matchedtvdb[1]),
-        });
-
-        mediaIds.tvdbId = Number(matchedtvdb[1]);
-        mediaIds.tmdbId = show.id;
-        // Set isHama to true, so we can know to add special processing to this item
-        mediaIds.isHama = true;
-      }
-      // Check for HAMA (with anidb guid)
-    } else if (plexitem.guid.match(hamaAnidbRegex)) {
-      const matchedhama = plexitem.guid.match(hamaAnidbRegex);
-
-      if (!animeList.isLoaded()) {
-        this.log(
-          `Hama ID ${plexitem.guid} detected, but library agent is not set to Hama`,
-          'warn',
-          { title: plexitem.title }
-        );
-      } else if (matchedhama) {
-        const anidbId = Number(matchedhama[1]);
-        const result = animeList.getFromAnidbId(anidbId);
-        let tvShow: TmdbTvScanDetails | TmdbTvDetails | null = null;
-
-        // Set isHama to true, so we can know to add special processing to this item
-        mediaIds.isHama = true;
-
-        // First try to lookup the show by TVDb ID
-        if (result?.tvdbId) {
-          const extResponse = await this.tmdb.getByExternalIdForScan({
-            externalId: result.tvdbId,
-            type: 'tvdb',
-          });
-          if (extResponse.tv_results[0]) {
-            tvShow = await this.tmdb.getTvShowForScan({
-              tvId: extResponse.tv_results[0].id,
-            });
-            mediaIds.tvdbId = result.tvdbId;
-            mediaIds.tmdbId = tvShow.id;
-          } else {
-            this.log(
-              `Missing TVDB ${result.tvdbId} entry in TMDB for AniDB ${anidbId}`
-            );
-          }
-        }
-
-        if (!tvShow) {
-          // if lookup of tvshow above failed, then try movie with tmdbid/imdbid
-          // note - some tv shows have imdbid set too, that's why this need to go second
-          if (result?.tmdbId) {
-            mediaIds.tmdbId = result.tmdbId;
-            mediaIds.imdbId = result?.imdbId;
-          } else if (result?.imdbId) {
-            mediaIds.tmdbId = await this.tmdb.resolveImdbIdForScan({
-              imdbId: result.imdbId,
-            });
-            mediaIds.imdbId = result.imdbId;
-          }
-        }
-      }
-    }
-
-    if (!mediaIds.tmdbId) {
-      throw new Error('Unable to find TMDB ID');
-    }
-
-    // We check above if we have the TMDB ID, so we can safely assert the type below
-    return mediaIds as MediaIds;
-  }
-
-  // movies with hama agent actually are tv shows with at least one episode in it
-  // try to get first episode of any season - cannot hardcode season or episode number
-  // because sometimes user can have it in other season/ep than s01e01
-  private async processHamaMovie(metadata: PlexMetadata, tmdbId: number) {
-    const season = metadata.Children?.Metadata[0];
-    if (season) {
-      const episodes = await this.plexClient.getChildrenMetadata(
-        season.ratingKey
-      );
-      if (episodes) {
-        await this.processPlexMovieByTmdbId(episodes[0], tmdbId);
-      }
-    }
-  }
-
-  // this adds all movie episodes from specials season for Hama agent
-  private async processHamaSpecials(metadata: PlexMetadata, tvdbId: number) {
-    const specials = metadata.Children?.Metadata.find(
-      (md) => Number(md.index) === 0
-    );
-    if (specials) {
-      const episodes = await this.plexClient.getChildrenMetadata(
-        specials.ratingKey
-      );
-      if (episodes) {
-        for (const episode of episodes) {
-          const special = animeList.getSpecialEpisode(tvdbId, episode.index);
-          if (special) {
-            if (special.tmdbId) {
-              await this.processPlexMovieByTmdbId(episode, special.tmdbId);
-            } else if (special.imdbId) {
-              const tmdbId = await this.tmdb.resolveImdbIdForScan({
-                imdbId: special.imdbId,
-              });
-              await this.processPlexMovieByTmdbId(episode, tmdbId);
-            }
-          }
-        }
-      }
-    }
-  }
-
-  // checks if any of this.libraries has Hama agent set in Plex
-  private async hasHamaAgent() {
-    const plexLibraries = await this.plexClient.getLibraries();
-    return this.libraries.some((library) =>
-      plexLibraries.some(
-        (plexLibrary) =>
-          plexLibrary.agent === HAMA_AGENT && library.id === plexLibrary.key
-      )
-    );
   }
 }
 

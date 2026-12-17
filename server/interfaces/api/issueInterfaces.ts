@@ -10,7 +10,5 @@ export type IssueRequestBody = {
   message: string;
   mediaId: number;
   issueType: IssueType;
-  problemSeason?: number;
-  problemEpisode?: number;
   userId?: number;
 };

@@ -3,18 +3,9 @@ import type Media from '@server/entity/Media';
 import type { DownloadingItem } from '@server/lib/downloadtracker';
 
 export const getRequestDownloadStatus = (
-  downloadStatus: DownloadingItem[] | undefined,
-  seasonNumbers: number[]
+  downloadStatus: DownloadingItem[] | undefined
 ): DownloadingItem[] => {
-  const items = downloadStatus ?? [];
-
-  if (!seasonNumbers.length) {
-    return items;
-  }
-
-  return items.filter(
-    (item) => item.episode && seasonNumbers.includes(item.episode.seasonNumber)
-  );
+  return downloadStatus ?? [];
 };
 
 export const refreshIntervalHelper = (
@@ -52,12 +43,9 @@ export const mediaRefreshInterval = (
     return timer;
   }
 
-  // The queue empties before the media turns available, and briefly on every sync reset
-  const processing = [media, ...(media?.seasons ?? [])].some(
-    (item) =>
-      item?.status === MediaStatus.PROCESSING ||
-      item?.status4k === MediaStatus.PROCESSING
-  );
+  const processing =
+    media?.status === MediaStatus.PROCESSING ||
+    media?.status4k === MediaStatus.PROCESSING;
 
   return sawDownload.current && processing ? timer : 0;
 };

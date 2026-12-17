@@ -5,8 +5,6 @@ import IssueComment from '@server/entity/IssueComment';
 import Media from '@server/entity/Media';
 import { MediaRequest } from '@server/entity/MediaRequest';
 import OverrideRule from '@server/entity/OverrideRule';
-import Season from '@server/entity/Season';
-import SeasonRequest from '@server/entity/SeasonRequest';
 import { Session } from '@server/entity/Session';
 import { User } from '@server/entity/User';
 import { UserPushSubscription } from '@server/entity/UserPushSubscription';
@@ -32,8 +30,6 @@ const entities = [
   Media,
   MediaRequest,
   OverrideRule,
-  Season,
-  SeasonRequest,
   Session,
   User,
   UserPushSubscription,

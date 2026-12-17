@@ -8,12 +8,10 @@ import {
   jellyfinFullScanner,
   jellyfinRecentScanner,
 } from '@server/lib/scanners/jellyfin';
+import { lidarrScanner } from '@server/lib/scanners/lidarr';
 import { plexFullScanner, plexRecentScanner } from '@server/lib/scanners/plex';
-import { radarrScanner } from '@server/lib/scanners/radarr';
-import { sonarrScanner } from '@server/lib/scanners/sonarr';
 import type { JobId } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
-import watchlistSync from '@server/lib/watchlistsync';
 import logger from '@server/logger';
 import schedule from 'node-schedule';
 
@@ -101,11 +99,10 @@ export const startJobs = (): void => {
         logger.info('Starting scheduled job: Plex Watchlist Sync', {
           label: 'Jobs',
         });
-        watchlistSync.syncWatchlist().catch((e) => {
-          logger.error('Failed to sync watchlists', {
-            label: 'Plex Watchlist Sync',
-            errorMessage: e.message,
-          });
+        // Plex watchlists only cover movies/shows, so the music-only
+        // watchlist sync is a no-op kept for job compatibility.
+        logger.debug('Plex Watchlist Sync skipped (music-only build)', {
+          label: 'Plex Watchlist Sync',
         });
       }),
     });
@@ -151,37 +148,22 @@ export const startJobs = (): void => {
     });
   }
 
-  // Run full radarr scan every 24 hours
+  // Run full lidarr scan every 24 hours
   scheduledJobs.push({
-    id: 'radarr-scan',
-    name: 'Radarr Scan',
+    id: 'lidarr-scan',
+    name: 'Lidarr Scan',
     type: 'process',
     interval: 'hours',
-    cronSchedule: jobs['radarr-scan'].schedule,
-    job: schedule.scheduleJob(jobs['radarr-scan'].schedule, () => {
-      logger.info('Starting scheduled job: Radarr Scan', { label: 'Jobs' });
-      radarrScanner.run();
+    cronSchedule: jobs['lidarr-scan'].schedule,
+    job: schedule.scheduleJob(jobs['lidarr-scan'].schedule, () => {
+      logger.info('Starting scheduled job: Lidarr Scan', { label: 'Jobs' });
+      lidarrScanner.run();
     }),
-    running: () => radarrScanner.status().running,
-    cancelFn: () => radarrScanner.cancel(),
+    running: () => lidarrScanner.status().running,
+    cancelFn: () => lidarrScanner.cancel(),
   });
 
-  // Run full sonarr scan every 24 hours
-  scheduledJobs.push({
-    id: 'sonarr-scan',
-    name: 'Sonarr Scan',
-    type: 'process',
-    interval: 'hours',
-    cronSchedule: jobs['sonarr-scan'].schedule,
-    job: schedule.scheduleJob(jobs['sonarr-scan'].schedule, () => {
-      logger.info('Starting scheduled job: Sonarr Scan', { label: 'Jobs' });
-      sonarrScanner.run();
-    }),
-    running: () => sonarrScanner.status().running,
-    cancelFn: () => sonarrScanner.cancel(),
-  });
-
-  // Checks if media is still available in plex/sonarr/radarr libs
+  // Checks if media is still available in plex/lidarr libs
   scheduledJobs.push({
     id: 'availability-sync',
     name: 'Media Availability Sync',
@@ -239,10 +221,6 @@ export const startJobs = (): void => {
       logger.info('Starting scheduled job: Image Cache Cleanup', {
         label: 'Jobs',
       });
-      // Clean TMDB image cache
-      ImageProxy.clearCache('tmdb');
-      ImageProxy.clearCache('tvdb');
-
       // Clean users avatar image cache
       ImageProxy.clearCache('avatar');
     }),

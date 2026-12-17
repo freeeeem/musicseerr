@@ -5,7 +5,6 @@ import CachedImage from '@app/components/Common/CachedImage';
 import StatusBadgeMini from '@app/components/Common/StatusBadgeMini';
 import Tooltip from '@app/components/Common/Tooltip';
 import RequestModal from '@app/components/RequestModal';
-import ErrorCard from '@app/components/TitleCard/ErrorCard';
 import Placeholder from '@app/components/TitleCard/Placeholder';
 import { useIsTouch } from '@app/hooks/useIsTouch';
 import useToasts from '@app/hooks/useToasts';
@@ -21,9 +20,8 @@ import {
   MinusCircleIcon,
   StarIcon,
 } from '@heroicons/react/24/outline';
-import { MediaStatus } from '@server/constants/media';
+import { MediaStatus, MediaType } from '@server/constants/media';
 import type { Watchlist } from '@server/entity/Watchlist';
-import type { MediaType } from '@server/models/Search';
 import axios from 'axios';
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
@@ -31,7 +29,7 @@ import { useIntl } from 'react-intl';
 import { mutate } from 'swr';
 
 interface TitleCardProps {
-  id: number;
+  id: string; // MusicBrainz MBID
   image?: string;
   summary?: string;
   year?: string;
@@ -54,6 +52,8 @@ const messages = defineMessages('components.TitleCard', {
   watchlistCancel: 'watchlist for <strong>{title}</strong> canceled.',
   watchlistError: 'Something went wrong. Please try again.',
 });
+
+const PLACEHOLDER_IMAGE = '/images/seerr_poster_not_found.png';
 
 const TitleCard = ({
   id,
@@ -109,7 +109,7 @@ const TitleCard = ({
     setIsUpdating(true);
     try {
       const response = await axios.post<Watchlist>('/api/v1/watchlist', {
-        tmdbId: id,
+        mbid: id,
         mediaType,
         title,
       });
@@ -175,16 +175,12 @@ const TitleCard = ({
 
     if (topNode) {
       try {
-        if (mediaType === 'collection') {
-          await axios.post(`/api/v1/blocklist/collection/${id}`);
-        } else {
-          await axios.post('/api/v1/blocklist', {
-            tmdbId: id,
-            mediaType,
-            title,
-            user: user?.id,
-          });
-        }
+        await axios.post('/api/v1/blocklist', {
+          mbid: id,
+          mediaType,
+          title,
+          user: user?.id,
+        });
         addToast(
           <span>
             {intl.formatMessage(globalMessages.blocklistSuccess, {
@@ -233,54 +229,29 @@ const TitleCard = ({
 
     if (topNode) {
       try {
-        if (mediaType === 'collection') {
-          const res = await axios.delete(`/api/v1/blocklist/collection/${id}`);
+        const res = await axios.delete(
+          `/api/v1/blocklist/${id}?mediaType=${mediaType}`
+        );
 
-          if (res.status === 204) {
-            addToast(
-              <span>
-                {intl.formatMessage(globalMessages.removeFromBlocklistSuccess, {
-                  title,
-                  strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
-                })}
-              </span>,
-              { appearance: 'success', autoDismiss: true }
-            );
-            setCurrentStatus(MediaStatus.UNKNOWN);
-            if (mutateParent) {
-              mutateParent();
-            }
-          } else {
-            addToast(intl.formatMessage(globalMessages.blocklistError), {
-              appearance: 'error',
-              autoDismiss: true,
-            });
+        if (res.status === 204) {
+          addToast(
+            <span>
+              {intl.formatMessage(globalMessages.removeFromBlocklistSuccess, {
+                title,
+                strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+              })}
+            </span>,
+            { appearance: 'success', autoDismiss: true }
+          );
+          setCurrentStatus(MediaStatus.UNKNOWN);
+          if (mutateParent) {
+            mutateParent();
           }
         } else {
-          const res = await axios.delete(
-            `/api/v1/blocklist/${id}?mediaType=${mediaType}`
-          );
-
-          if (res.status === 204) {
-            addToast(
-              <span>
-                {intl.formatMessage(globalMessages.removeFromBlocklistSuccess, {
-                  title,
-                  strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
-                })}
-              </span>,
-              { appearance: 'success', autoDismiss: true }
-            );
-            setCurrentStatus(MediaStatus.UNKNOWN);
-            if (mutateParent) {
-              mutateParent();
-            }
-          } else {
-            addToast(intl.formatMessage(globalMessages.blocklistError), {
-              appearance: 'error',
-              autoDismiss: true,
-            });
-          }
+          addToast(intl.formatMessage(globalMessages.blocklistError), {
+            appearance: 'error',
+            autoDismiss: true,
+          });
         }
       } catch {
         addToast(intl.formatMessage(globalMessages.blocklistError), {
@@ -300,19 +271,14 @@ const TitleCard = ({
 
   const closeModal = useCallback(() => setShowRequestModal(false), []);
 
-  const showRequestButton = hasPermission(
-    [
-      Permission.REQUEST,
-      mediaType === 'movie' || mediaType === 'collection'
-        ? Permission.REQUEST_MOVIE
-        : Permission.REQUEST_TV,
-    ],
-    { type: 'or' }
-  );
+  const showRequestButton = hasPermission([Permission.REQUEST], { type: 'or' });
 
   const showHideButton = hasPermission([Permission.MANAGE_BLOCKLIST], {
     type: 'or',
   });
+
+  const detailLink =
+    mediaType === MediaType.ARTIST ? `/artist/${id}` : `/album/${id}`;
 
   return (
     <div
@@ -321,28 +287,16 @@ const TitleCard = ({
       ref={cardRef}
     >
       <RequestModal
-        tmdbId={id}
+        mbid={id}
         show={showRequestModal}
-        type={
-          mediaType === 'movie'
-            ? 'movie'
-            : mediaType === 'collection'
-              ? 'collection'
-              : 'tv'
-        }
+        type={mediaType}
         onComplete={requestComplete}
         onUpdating={requestUpdating}
         onCancel={closeModal}
       />
       <BlocklistModal
-        tmdbId={id}
-        type={
-          mediaType === 'movie'
-            ? 'movie'
-            : mediaType === 'collection'
-              ? 'collection'
-              : 'tv'
-        }
+        mbid={id}
+        type={mediaType}
         show={showBlocklistModal}
         onCancel={closeBlocklistModal}
         onComplete={onClickHideItemBtn}
@@ -374,31 +328,25 @@ const TitleCard = ({
       >
         <div className="absolute inset-0 h-full w-full overflow-hidden">
           <CachedImage
-            type="tmdb"
+            type="musicbrainz"
             className="absolute inset-0 h-full w-full"
             alt=""
-            src={
-              image
-                ? `https://image.tmdb.org/t/p/w300_and_h450_face${image}`
-                : `/images/seerr_poster_not_found_logo_top.png`
-            }
+            src={image || PLACEHOLDER_IMAGE}
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             fill
           />
           <div className="absolute left-0 right-0 flex items-center justify-between p-2">
             <div
               className={`pointer-events-none z-40 self-start rounded-full border shadow-md ${
-                mediaType === 'movie' || mediaType === 'collection'
-                  ? 'border-blue-500 bg-blue-600/80'
+                mediaType === MediaType.ARTIST
+                  ? 'border-indigo-500 bg-indigo-600/80'
                   : 'border-purple-600 bg-purple-600/80'
               }`}
             >
               <div className="flex h-4 items-center px-2 py-2 text-center text-xs font-medium uppercase tracking-wider text-white sm:h-5">
-                {mediaType === 'movie'
-                  ? intl.formatMessage(globalMessages.movie)
-                  : mediaType === 'collection'
-                    ? intl.formatMessage(globalMessages.collection)
-                    : intl.formatMessage(globalMessages.tvshow)}
+                {mediaType === MediaType.ARTIST
+                  ? intl.formatMessage(globalMessages.artist)
+                  : intl.formatMessage(globalMessages.album)}
               </div>
             </div>
             {showDetail && currentStatus !== MediaStatus.BLOCKLISTED && (
@@ -495,13 +443,7 @@ const TitleCard = ({
           >
             <div className="absolute inset-0 overflow-hidden rounded-xl">
               <Link
-                href={
-                  mediaType === 'movie'
-                    ? `/movie/${id}`
-                    : mediaType === 'collection'
-                      ? `/collection/${id}`
-                      : `/tv/${id}`
-                }
+                href={detailLink}
                 className="absolute inset-0 h-full w-full cursor-pointer overflow-hidden text-left"
                 style={{
                   background:
@@ -583,4 +525,4 @@ const TitleCard = ({
   );
 };
 
-export default withProperties(TitleCard, { Placeholder, ErrorCard });
+export default withProperties(TitleCard, { Placeholder });

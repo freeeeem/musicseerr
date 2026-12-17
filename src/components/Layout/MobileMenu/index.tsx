@@ -8,20 +8,14 @@ import {
   CogIcon,
   EllipsisHorizontalIcon,
   ExclamationTriangleIcon,
-  EyeSlashIcon,
-  FilmIcon,
-  SparklesIcon,
-  TvIcon,
+  MusicalNoteIcon,
   UsersIcon,
 } from '@heroicons/react/24/outline';
 import {
   ClockIcon as FilledClockIcon,
   CogIcon as FilledCogIcon,
   ExclamationTriangleIcon as FilledExclamationTriangleIcon,
-  EyeSlashIcon as FilledEyeSlashIcon,
-  FilmIcon as FilledFilmIcon,
-  SparklesIcon as FilledSparklesIcon,
-  TvIcon as FilledTvIcon,
+  MusicalNoteIcon as FilledMusicalNoteIcon,
   UsersIcon as FilledUsersIcon,
   XMarkIcon,
 } from '@heroicons/react/24/solid';
@@ -74,23 +68,9 @@ const MobileMenu = ({
     {
       href: '/',
       content: intl.formatMessage(menuMessages.dashboard),
-      svgIcon: <SparklesIcon className="h-6 w-6" />,
-      svgIconSelected: <FilledSparklesIcon className="h-6 w-6" />,
+      svgIcon: <MusicalNoteIcon className="h-6 w-6" />,
+      svgIconSelected: <FilledMusicalNoteIcon className="h-6 w-6" />,
       activeRegExp: /^\/(discover\/?)?$/,
-    },
-    {
-      href: '/discover/movies',
-      content: intl.formatMessage(menuMessages.browsemovies),
-      svgIcon: <FilmIcon className="h-6 w-6" />,
-      svgIconSelected: <FilledFilmIcon className="h-6 w-6" />,
-      activeRegExp: /^\/discover\/movies$/,
-    },
-    {
-      href: '/discover/tv',
-      content: intl.formatMessage(menuMessages.browsetv),
-      svgIcon: <TvIcon className="h-6 w-6" />,
-      svgIconSelected: <FilledTvIcon className="h-6 w-6" />,
-      activeRegExp: /^\/discover\/tv$/,
     },
     {
       href: '/requests',
@@ -98,18 +78,6 @@ const MobileMenu = ({
       svgIcon: <ClockIcon className="h-6 w-6" />,
       svgIconSelected: <FilledClockIcon className="h-6 w-6" />,
       activeRegExp: /^\/requests/,
-    },
-    {
-      href: '/blocklist',
-      content: intl.formatMessage(menuMessages.blocklist),
-      svgIcon: <EyeSlashIcon className="h-6 w-6" />,
-      svgIconSelected: <FilledEyeSlashIcon className="h-6 w-6" />,
-      activeRegExp: /^\/blocklist/,
-      requiredPermission: [
-        Permission.MANAGE_BLOCKLIST,
-        Permission.VIEW_BLOCKLIST,
-      ],
-      permissionType: 'or',
     },
     {
       href: '/issues',

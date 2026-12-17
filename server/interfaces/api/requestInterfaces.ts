@@ -8,22 +8,19 @@ export interface RequestResultsResponse extends PaginatedResponse {
     canRemove?: boolean;
   })[];
   serviceErrors: {
-    radarr: { id: number; name: string }[];
-    sonarr: { id: number; name: string }[];
+    lidarr: { id: number; name: string }[];
   };
 }
 
 export type MediaRequestBody = {
   mediaType: MediaType;
-  mediaId: number;
-  tvdbId?: number;
-  seasons?: number[] | 'all';
+  /** MusicBrainz MBID of the artist or release group (album). */
+  mediaId: string;
   is4k?: boolean;
   serverId?: number;
   profileId?: number;
   profileName?: string;
   rootFolder?: string;
-  languageProfileId?: number;
   userId?: number;
   tags?: number[];
   ignoreQuota?: boolean;

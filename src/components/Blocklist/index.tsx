@@ -20,12 +20,13 @@ import {
   MagnifyingGlassIcon,
   TrashIcon,
 } from '@heroicons/react/24/solid';
+import { MediaType } from '@server/constants/media';
 import type {
   BlocklistItem,
   BlocklistResultsResponse,
 } from '@server/interfaces/api/blocklistInterfaces';
-import type { MovieDetails } from '@server/models/Movie';
-import type { TvDetails } from '@server/models/Tv';
+import type { AlbumDetails } from '@server/models/Album';
+import type { ArtistDetails } from '@server/models/Artist';
 import axios from 'axios';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -40,7 +41,7 @@ const messages = defineMessages('components.Blocklist', {
   blocklistSettingsDescription: 'Manage blocklisted media.',
   mediaName: 'Name',
   mediaType: 'Type',
-  mediaTmdbId: 'tmdb Id',
+  mediaMbid: 'MBID',
   blocklistdate: 'date',
   blocklistedby: '{date} by {user}',
   blocklistNotFoundError: '<strong>{title}</strong> is not blocklisted.',
@@ -55,9 +56,22 @@ enum Filter {
   BLOCKLISTEDTAGS = 'blocklistedTags',
 }
 
-const isMovie = (movie: MovieDetails | TvDetails): movie is MovieDetails => {
-  return (movie as MovieDetails).title !== undefined;
-};
+type MusicDetails = ArtistDetails | AlbumDetails;
+
+const isArtist = (title: MusicDetails): title is ArtistDetails =>
+  title.mediaType === 'artist';
+
+const titleName = (title: MusicDetails): string =>
+  isArtist(title) ? title.name : title.title;
+
+const titleImage = (title: MusicDetails): string | undefined =>
+  isArtist(title) ? title.image : title.coverArt;
+
+const titleYear = (title: MusicDetails): string | undefined =>
+  isArtist(title) ? title.beginYear : title.releaseDate?.slice(0, 4);
+
+const detailHref = (type: MediaType, mbid: string): string =>
+  type === MediaType.ARTIST ? `/artist/${mbid}` : `/album/${mbid}`;
 
 const Blocklist = () => {
   const [currentPageSize, setCurrentPageSize] = useState<number>(10);
@@ -180,7 +194,7 @@ const Blocklist = () => {
           return (
             <div
               className="py-2"
-              key={`request-list-${item.mediaType}-${item.tmdbId}`}
+              key={`request-list-${item.mediaType}-${item.mbid}`}
             >
               <BlocklistedItem item={item} revalidateList={revalidate} />
             </div>
@@ -279,13 +293,8 @@ const BlocklistedItem = ({ item, revalidateList }: BlocklistedItemProps) => {
   const intl = useIntl();
   const { hasPermission } = useUser();
 
-  const url =
-    item.mediaType === 'movie'
-      ? `/api/v1/movie/${item.tmdbId}`
-      : `/api/v1/tv/${item.tmdbId}`;
-  const { data: title, error } = useSWR<MovieDetails | TvDetails>(
-    inView ? url : null
-  );
+  const url = `/api/v1/${item.mediaType}/${item.mbid}`;
+  const { data: title, error } = useSWR<MusicDetails>(inView ? url : null);
 
   if (!title && !error) {
     return (
@@ -296,12 +305,12 @@ const BlocklistedItem = ({ item, revalidateList }: BlocklistedItemProps) => {
     );
   }
 
-  const removeFromBlocklist = async (tmdbId: number, title?: string) => {
+  const removeFromBlocklist = async (mbid: string, title?: string) => {
     setIsUpdating(true);
 
     try {
       await axios.delete(
-        `/api/v1/blocklist/${tmdbId}?mediaType=${item.mediaType}`
+        `/api/v1/blocklist/${mbid}?mediaType=${item.mediaType}`
       );
 
       addToast(
@@ -326,11 +335,11 @@ const BlocklistedItem = ({ item, revalidateList }: BlocklistedItemProps) => {
 
   return (
     <div className="relative flex w-full flex-col justify-between overflow-hidden rounded-xl bg-gray-800 py-4 text-gray-400 shadow-md ring-1 ring-gray-700 xl:h-28 xl:flex-row">
-      {title && title.backdropPath && (
+      {title && titleImage(title) && (
         <div className="absolute inset-0 z-0 w-full bg-cover bg-center xl:w-2/3">
           <CachedImage
-            type="tmdb"
-            src={`https://image.tmdb.org/t/p/w1920_and_h800_multi_faces/${title.backdropPath}`}
+            type="musicbrainz"
+            src={titleImage(title) ?? ''}
             alt=""
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             fill
@@ -347,18 +356,14 @@ const BlocklistedItem = ({ item, revalidateList }: BlocklistedItemProps) => {
       <div className="relative flex w-full flex-col justify-between overflow-hidden sm:flex-row">
         <div className="relative z-10 flex w-full items-center overflow-hidden pl-4 pr-4 sm:pr-0 xl:w-7/12 2xl:w-2/3">
           <Link
-            href={
-              item.mediaType === 'movie'
-                ? `/movie/${item.tmdbId}`
-                : `/tv/${item.tmdbId}`
-            }
+            href={detailHref(item.mediaType, item.mbid)}
             className="relative h-auto w-12 flex-shrink-0 scale-100 transform-gpu overflow-hidden rounded-md transition duration-300 hover:scale-105"
           >
             <CachedImage
-              type="tmdb"
+              type="musicbrainz"
               src={
-                title?.posterPath
-                  ? `https://image.tmdb.org/t/p/w600_and_h900_bestv2${title.posterPath}`
+                title
+                  ? (titleImage(title) ?? '/images/seerr_poster_not_found.png')
                   : '/images/seerr_poster_not_found.png'
               }
               alt=""
@@ -370,21 +375,11 @@ const BlocklistedItem = ({ item, revalidateList }: BlocklistedItemProps) => {
           </Link>
           <div className="flex flex-col justify-center overflow-hidden pl-2 xl:pl-4">
             <div className="pt-0.5 text-xs font-medium text-white sm:pt-1">
-              {title &&
-                (isMovie(title)
-                  ? title.releaseDate
-                  : title.firstAirDate
-                )?.slice(0, 4)}
+              {title && titleYear(title)}
             </div>
-            <Link
-              href={
-                item.mediaType === 'movie'
-                  ? `/movie/${item.tmdbId}`
-                  : `/tv/${item.tmdbId}`
-              }
-            >
+            <Link href={detailHref(item.mediaType, item.mbid)}>
               <span className="mr-2 min-w-0 truncate text-lg font-bold text-white hover:underline xl:text-xl">
-                {title && (isMovie(title) ? title.title : title.name)}
+                {title && titleName(title)}
               </span>
             </Link>
           </div>
@@ -445,19 +440,19 @@ const BlocklistedItem = ({ item, revalidateList }: BlocklistedItemProps) => {
             </div>
           )}
           <div className="card-field">
-            {item.mediaType === 'movie' ? (
-              <div className="pointer-events-none z-40 self-start rounded-full border border-blue-500 bg-blue-600/80 shadow-md">
-                <div className="flex h-4 items-center px-2 py-2 text-center text-xs font-medium uppercase tracking-wider text-white sm:h-5">
-                  {intl.formatMessage(globalMessages.movie)}
-                </div>
+            <div
+              className={`pointer-events-none z-40 self-start rounded-full border shadow-md ${
+                item.mediaType === MediaType.ARTIST
+                  ? 'border-indigo-500 bg-indigo-600/80'
+                  : 'border-purple-600 bg-purple-600/80'
+              }`}
+            >
+              <div className="flex h-4 items-center px-2 py-2 text-center text-xs font-medium uppercase tracking-wider text-white sm:h-5">
+                {item.mediaType === MediaType.ARTIST
+                  ? intl.formatMessage(globalMessages.artist)
+                  : intl.formatMessage(globalMessages.album)}
               </div>
-            ) : (
-              <div className="pointer-events-none z-40 self-start rounded-full border border-purple-600 bg-purple-600/80 shadow-md">
-                <div className="flex h-4 items-center px-2 py-2 text-center text-xs font-medium uppercase tracking-wider text-white sm:h-5">
-                  {intl.formatMessage(globalMessages.tvshow)}
-                </div>
-              </div>
-            )}
+            </div>
           </div>
         </div>
       </div>
@@ -465,10 +460,7 @@ const BlocklistedItem = ({ item, revalidateList }: BlocklistedItemProps) => {
         {hasPermission(Permission.MANAGE_BLOCKLIST) && (
           <ConfirmButton
             onClick={() =>
-              removeFromBlocklist(
-                item.tmdbId,
-                title && (isMovie(title) ? title.title : title.name)
-              )
+              removeFromBlocklist(item.mbid, title && titleName(title))
             }
             confirmText={intl.formatMessage(
               isUpdating ? globalMessages.deleting : globalMessages.areyousure

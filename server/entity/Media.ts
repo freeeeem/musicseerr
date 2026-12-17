@@ -1,5 +1,4 @@
-import RadarrAPI from '@server/api/servarr/radarr';
-import SonarrAPI from '@server/api/servarr/sonarr';
+import LidarrAPI from '@server/api/servarr/lidarr';
 import {
   MediaRequestStatus,
   MediaStatus,
@@ -29,14 +28,13 @@ import {
 } from 'typeorm';
 import Issue from './Issue';
 import { MediaRequest } from './MediaRequest';
-import Season from './Season';
 
 @Entity()
-@Index(['tmdbId', 'mediaType'])
+@Index(['mbid', 'mediaType'])
 class Media {
   public static async getRelatedMedia(
     user: User | undefined,
-    items: { tmdbId: number; mediaType: string }[],
+    items: { mbid: string; mediaType: string }[],
     { includeActiveRequest = false }: { includeActiveRequest?: boolean } = {}
   ): Promise<Media[]> {
     const mediaRepository = getRepository(Media);
@@ -46,7 +44,7 @@ class Media {
         return [];
       }
 
-      const finalIds = [...new Set(items.map((i) => i.tmdbId))];
+      const finalIds = [...new Set(items.map((i) => i.mbid))];
 
       const media = await mediaRepository
         .createQueryBuilder('media')
@@ -56,11 +54,11 @@ class Media {
           'media.id= watchlist.media and watchlist.requestedBy = :userId',
           { userId: user?.id }
         )
-        .where(' media.tmdbId in (:...finalIds)', { finalIds })
+        .where(' media.mbid in (:...finalIds)', { finalIds })
         .getMany();
 
       const relatedMedia = media.filter((m) =>
-        items.some((i) => i.tmdbId === m.tmdbId && i.mediaType === m.mediaType)
+        items.some((i) => i.mbid === m.mbid && i.mediaType === m.mediaType)
       );
 
       if (
@@ -96,14 +94,14 @@ class Media {
   }
 
   public static async getMedia(
-    id: number,
+    mbid: string,
     mediaType: MediaType
   ): Promise<Media | undefined> {
     const mediaRepository = getRepository(Media);
 
     try {
       const media = await mediaRepository.findOne({
-        where: { tmdbId: id, mediaType: mediaType },
+        where: { mbid, mediaType },
         relations: { requests: true, issues: true },
       });
 
@@ -120,17 +118,12 @@ class Media {
   @Column({ type: 'varchar' })
   public mediaType: MediaType;
 
-  @Column()
+  /**
+   * MusicBrainz MBID (UUID) of the artist or release group ("album").
+   */
+  @Column({ type: 'varchar' })
   @Index()
-  public tmdbId: number;
-
-  @Column({ unique: true, nullable: true })
-  @Index()
-  public tvdbId?: number;
-
-  @Column({ nullable: true })
-  @Index()
-  public imdbId?: string;
+  public mbid: string;
 
   @Column({ type: 'int', default: MediaStatus.UNKNOWN })
   @Index()
@@ -148,12 +141,6 @@ class Media {
   @OneToMany(() => Watchlist, (watchlist) => watchlist.media)
   public watchlists: null | Watchlist[];
 
-  @OneToMany(() => Season, (season) => season.media, {
-    cascade: true,
-    eager: true,
-  })
-  public seasons: Season[];
-
   @OneToMany(() => Issue, (issue) => issue.media, { cascade: true })
   public issues: Issue[];
 
@@ -170,7 +157,7 @@ class Media {
   public updatedAt: Date;
 
   /**
-   * The `lastSeasonChange` column stores the date and time when the media was added to the library.
+   * The `lastSeasonChange` column stores the date and time when the media was last synced.
    * It needs to be database-aware because SQLite supports `datetime` while PostgreSQL supports `timestamp with timezone (timestampz)`.
    */
   @DbAwareColumn({ type: 'datetime', default: () => 'CURRENT_TIMESTAMP' })
@@ -178,7 +165,6 @@ class Media {
 
   /**
    * The `mediaAddedAt` column stores the date and time when the media was added to the library.
-   * It needs to be database-aware because SQLite supports `datetime` while PostgreSQL supports `timestamp with timezone (timestampz)`.
    * This column is nullable because it can be null when the media is not yet synced to the library.
    */
   @DbAwareColumn({
@@ -363,121 +349,80 @@ class Media {
 
   @AfterLoad()
   public setServiceUrl(): void {
-    if (this.mediaType === MediaType.MOVIE) {
-      if (this.serviceId !== null && this.externalServiceSlug !== null) {
-        const settings = getSettings();
-        const server = settings.radarr.find(
-          (radarr) => radarr.id === this.serviceId
-        );
+    // Music only: both artists and albums live in Lidarr.
+    // Artists are addressed by their Lidarr artist id, albums by album id.
+    const path =
+      this.mediaType === MediaType.ARTIST
+        ? `/artist/${this.externalServiceId}`
+        : `/album/${this.externalServiceId}`;
 
-        if (server) {
-          this.serviceUrl = server.externalUrl
-            ? `${server.externalUrl}/movie/${this.externalServiceSlug}`
-            : RadarrAPI.buildUrl(server, `/movie/${this.externalServiceSlug}`);
-        }
-      }
+    if (this.serviceId !== null && this.externalServiceId !== null) {
+      const settings = getSettings();
+      const server = settings.lidarr.find(
+        (lidarr) => lidarr.id === this.serviceId
+      );
 
-      if (this.serviceId4k !== null && this.externalServiceSlug4k !== null) {
-        const settings = getSettings();
-        const server = settings.radarr.find(
-          (radarr) => radarr.id === this.serviceId4k
-        );
-
-        if (server) {
-          this.serviceUrl4k = server.externalUrl
-            ? `${server.externalUrl}/movie/${this.externalServiceSlug4k}`
-            : RadarrAPI.buildUrl(
-                server,
-                `/movie/${this.externalServiceSlug4k}`
-              );
-        }
+      if (server) {
+        this.serviceUrl = server.externalUrl
+          ? `${server.externalUrl}${path}`
+          : LidarrAPI.buildUrl(server, path);
       }
     }
 
-    if (this.mediaType === MediaType.TV) {
-      if (this.serviceId !== null && this.externalServiceSlug !== null) {
-        const settings = getSettings();
-        const server = settings.sonarr.find(
-          (sonarr) => sonarr.id === this.serviceId
-        );
+    if (this.serviceId4k !== null && this.externalServiceId4k !== null) {
+      const settings = getSettings();
+      const server = settings.lidarr.find(
+        (lidarr) => lidarr.id === this.serviceId4k
+      );
 
-        if (server) {
-          this.serviceUrl = server.externalUrl
-            ? `${server.externalUrl}/series/${this.externalServiceSlug}`
-            : SonarrAPI.buildUrl(server, `/series/${this.externalServiceSlug}`);
-        }
-      }
-
-      if (this.serviceId4k !== null && this.externalServiceSlug4k !== null) {
-        const settings = getSettings();
-        const server = settings.sonarr.find(
-          (sonarr) => sonarr.id === this.serviceId4k
-        );
-
-        if (server) {
-          this.serviceUrl4k = server.externalUrl
-            ? `${server.externalUrl}/series/${this.externalServiceSlug4k}`
-            : SonarrAPI.buildUrl(
-                server,
-                `/series/${this.externalServiceSlug4k}`
-              );
-        }
+      if (server) {
+        const path4k =
+          this.mediaType === MediaType.ARTIST
+            ? `/artist/${this.externalServiceId4k}`
+            : `/album/${this.externalServiceId4k}`;
+        this.serviceUrl4k = server.externalUrl
+          ? `${server.externalUrl}${path4k}`
+          : LidarrAPI.buildUrl(server, path4k);
       }
     }
   }
 
   @AfterLoad()
   public getDownloadingItem(): void {
-    if (this.mediaType === MediaType.MOVIE) {
-      if (
-        this.externalServiceId !== undefined &&
-        this.externalServiceId !== null &&
-        this.serviceId !== undefined &&
-        this.serviceId !== null
-      ) {
-        this.downloadStatus = downloadTracker.getMovieProgress(
-          this.serviceId,
-          this.externalServiceId
-        );
-      }
-
-      if (
-        this.externalServiceId4k !== undefined &&
-        this.externalServiceId4k !== null &&
-        this.serviceId4k !== undefined &&
-        this.serviceId4k !== null
-      ) {
-        this.downloadStatus4k = downloadTracker.getMovieProgress(
-          this.serviceId4k,
-          this.externalServiceId4k
-        );
-      }
+    if (
+      this.externalServiceId !== undefined &&
+      this.externalServiceId !== null &&
+      this.serviceId !== undefined &&
+      this.serviceId !== null
+    ) {
+      this.downloadStatus =
+        this.mediaType === MediaType.ARTIST
+          ? downloadTracker.getArtistProgress(
+              this.serviceId,
+              this.externalServiceId
+            )
+          : downloadTracker.getAlbumProgress(
+              this.serviceId,
+              this.externalServiceId
+            );
     }
 
-    if (this.mediaType === MediaType.TV) {
-      if (
-        this.externalServiceId !== undefined &&
-        this.externalServiceId !== null &&
-        this.serviceId !== undefined &&
-        this.serviceId !== null
-      ) {
-        this.downloadStatus = downloadTracker.getSeriesProgress(
-          this.serviceId,
-          this.externalServiceId
-        );
-      }
-
-      if (
-        this.externalServiceId4k !== undefined &&
-        this.externalServiceId4k !== null &&
-        this.serviceId4k !== undefined &&
-        this.serviceId4k !== null
-      ) {
-        this.downloadStatus4k = downloadTracker.getSeriesProgress(
-          this.serviceId4k,
-          this.externalServiceId4k
-        );
-      }
+    if (
+      this.externalServiceId4k !== undefined &&
+      this.externalServiceId4k !== null &&
+      this.serviceId4k !== undefined &&
+      this.serviceId4k !== null
+    ) {
+      this.downloadStatus4k =
+        this.mediaType === MediaType.ARTIST
+          ? downloadTracker.getArtistProgress(
+              this.serviceId4k,
+              this.externalServiceId4k
+            )
+          : downloadTracker.getAlbumProgress(
+              this.serviceId4k,
+              this.externalServiceId4k
+            );
     }
   }
 

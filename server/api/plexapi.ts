@@ -25,7 +25,7 @@ export interface PlexLibraryItem {
   Guid?: {
     id: string;
   }[];
-  type: 'movie' | 'show' | 'season' | 'episode';
+  type: 'artist' | 'album' | 'track';
   Media: Media[];
 }
 
@@ -37,7 +37,7 @@ interface PlexLibraryResponse {
 }
 
 export interface PlexLibrary {
-  type: 'show' | 'movie';
+  type: 'artist';
   key: string;
   title: string;
   agent: string;
@@ -53,7 +53,7 @@ export interface PlexMetadata {
   ratingKey: string;
   parentRatingKey?: string;
   guid: string;
-  type: 'movie' | 'show' | 'season';
+  type: 'artist' | 'album' | 'track';
   title: string;
   Guid: {
     id: string;
@@ -142,10 +142,8 @@ class PlexAPI extends ExternalAPI {
       const libraries = await this.getLibraries();
 
       const newLibraries: Library[] = libraries
-        // Remove libraries that are not movie or show
-        .filter(
-          (library) => library.type === 'movie' || library.type === 'show'
-        )
+        // Music only: keep artist (music) libraries
+        .filter((library) => library.type === 'artist')
         // Remove libraries that do not have a metadata agent set (usually personal video libraries)
         .filter((library) => library.agent !== 'com.plexapp.agents.none')
         .map((library) => {
@@ -157,7 +155,7 @@ class PlexAPI extends ExternalAPI {
             id: library.key,
             name: library.title,
             enabled: existing?.enabled ?? false,
-            type: library.type,
+            type: 'music' as const,
             lastScan: existing?.lastScan,
           };
         });
@@ -225,13 +223,15 @@ class PlexAPI extends ExternalAPI {
     options: { addedAt: number } = {
       addedAt: Date.now() - 1000 * 60 * 60,
     },
-    mediaType: 'movie' | 'show'
+    mediaType: 'artist' | 'album' | 'track' = 'artist'
   ): Promise<PlexLibraryItem[]> {
+    // Plex media type codes: artist = 8, album = 9, track = 10
+    const typeCode =
+      mediaType === 'album' ? '9' : mediaType === 'track' ? '10' : '8';
     const response = await this.get<PlexLibraryResponse>(
-      `/library/sections/${id}/all?type=${mediaType === 'show' ? '4' : '1'}${
-        // Shows are queried as episodes, whose guids the scanner never reads.
-        mediaType === 'movie' ? '&includeGuids=1' : ''
-      }&sort=addedAt%3Adesc&addedAt>>=${Math.floor(options.addedAt / 1000)}`,
+      `/library/sections/${id}/all?type=${typeCode}&includeGuids=1&sort=addedAt%3Adesc&addedAt>>=${Math.floor(
+        options.addedAt / 1000
+      )}`,
       {
         headers: {
           'X-Plex-Container-Start': '0',

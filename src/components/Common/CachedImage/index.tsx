@@ -6,7 +6,10 @@ const imageLoader: ImageLoader = ({ src }) => src;
 
 export type CachedImageProps = ImageProps & {
   src: string;
-  type: 'tmdb' | 'avatar' | 'tvdb';
+  // 'musicbrainz' images (Cover Art Archive / Wikimedia) are proxied through
+  // the local image cache when image caching is enabled. 'avatar' (and any
+  // other type) is passed through untouched.
+  type: 'musicbrainz' | 'avatar' | (string & {});
 };
 
 /**
@@ -18,25 +21,18 @@ const CachedImage = ({ src, type, ...props }: CachedImageProps) => {
 
   let imageUrl: string;
 
-  if (type === 'tmdb') {
-    // tmdb stuff
-    imageUrl =
-      currentSettings.cacheImages && !src.startsWith('/')
-        ? src.replace(/^https:\/\/image\.tmdb\.org\//, '/imageproxy/tmdb/')
-        : src;
-  } else if (type === 'tvdb') {
+  if (type === 'musicbrainz') {
+    // MusicBrainz cover art (coverartarchive.org) and artist images (e.g. Wikimedia)
     imageUrl =
       currentSettings.cacheImages && !src.startsWith('/')
         ? src.replace(
-            /^https:\/\/artworks\.thetvdb\.com\//,
-            '/imageproxy/tvdb/'
+            /^https:\/\/(coverartarchive\.org|commons\.wikimedia\.org|upload\.wikimedia\.org)\//,
+            '/imageproxy/musicbrainz/'
           )
         : src;
-  } else if (type === 'avatar') {
-    // jellyfin avatar (if any)
-    imageUrl = src;
   } else {
-    return null;
+    // avatar (plex/jellyfin) and any other image type pass through
+    imageUrl = src;
   }
 
   return <Image unoptimized loader={imageLoader} src={imageUrl} {...props} />;

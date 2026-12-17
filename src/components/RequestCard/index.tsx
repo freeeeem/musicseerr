@@ -22,11 +22,15 @@ import {
   TrashIcon,
   XMarkIcon,
 } from '@heroicons/react/24/solid';
-import { MediaRequestStatus, MediaStatus } from '@server/constants/media';
+import {
+  MediaRequestStatus,
+  MediaStatus,
+  MediaType,
+} from '@server/constants/media';
 import type { MediaRequest } from '@server/entity/MediaRequest';
 import type { NonFunctionProperties } from '@server/interfaces/api/common';
-import type { MovieDetails } from '@server/models/Movie';
-import type { TvDetails } from '@server/models/Tv';
+import type { AlbumDetails } from '@server/models/Album';
+import type { ArtistDetails } from '@server/models/Artist';
 import axios from 'axios';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -35,12 +39,10 @@ import { useIntl } from 'react-intl';
 import useSWR, { mutate } from 'swr';
 
 const messages = defineMessages('components.RequestCard', {
-  seasons: '{seasonCount, plural, one {Season} other {Seasons}}',
   failedretry: 'Something went wrong while retrying the request.',
   failedmodify: 'Something went wrong while modifying the request.',
   mediaerror: '{mediaType} Not Found',
-  tmdbid: 'TMDB ID',
-  tvdbid: 'TheTVDB ID',
+  mbid: 'MBID',
   approverequest: 'Approve Request',
   declinerequest: 'Decline Request',
   editrequest: 'Edit Request',
@@ -49,9 +51,22 @@ const messages = defineMessages('components.RequestCard', {
   unknowntitle: 'Unknown Title',
 });
 
-const isMovie = (movie: MovieDetails | TvDetails): movie is MovieDetails => {
-  return (movie as MovieDetails).title !== undefined;
-};
+type MusicDetails = ArtistDetails | AlbumDetails;
+
+const isArtist = (title: MusicDetails): title is ArtistDetails =>
+  title.mediaType === MediaType.ARTIST;
+
+const titleName = (title: MusicDetails): string =>
+  isArtist(title) ? title.name : title.title;
+
+const titleImage = (title: MusicDetails): string | undefined =>
+  isArtist(title) ? title.image : title.coverArt;
+
+const titleYear = (title: MusicDetails): string | undefined =>
+  isArtist(title) ? title.beginYear : title.releaseDate?.slice(0, 4);
+
+const detailHref = (type: MediaType, mbid: string): string =>
+  type === MediaType.ARTIST ? `/artist/${mbid}` : `/album/${mbid}`;
 
 const RequestCardPlaceholder = () => {
   return (
@@ -71,20 +86,13 @@ const RequestCardError = ({ requestData }: RequestCardErrorProps) => {
   const { hasPermission } = useUser();
   const intl = useIntl();
 
-  const { mediaUrl: plexUrl, mediaUrl4k: plexUrl4k } = useDeepLinks({
+  const { mediaUrl: plexUrl } = useDeepLinks({
     mediaUrl: requestData?.media?.mediaUrl,
-    mediaUrl4k: requestData?.media?.mediaUrl4k,
     iOSPlexUrl: requestData?.media?.iOSPlexUrl,
-    iOSPlexUrl4k: requestData?.media?.iOSPlexUrl4k,
   });
 
   const requestDownloadStatus = getRequestDownloadStatus(
-    requestData?.media?.[
-      requestData?.is4k ? 'downloadStatus4k' : 'downloadStatus'
-    ],
-    requestData?.type === 'tv'
-      ? (requestData?.seasons ?? []).map((season) => season.seasonNumber)
-      : []
+    requestData?.media?.downloadStatus
   );
 
   const deleteRequest = async () => {
@@ -109,9 +117,9 @@ const RequestCardError = ({ requestData }: RequestCardErrorProps) => {
               {intl.formatMessage(messages.mediaerror, {
                 mediaType: intl.formatMessage(
                   requestData?.type
-                    ? requestData?.type === 'movie'
-                      ? globalMessages.movie
-                      : globalMessages.tvshow
+                    ? requestData.type === MediaType.ARTIST
+                      ? globalMessages.artist
+                      : globalMessages.album
                     : globalMessages.request
                 ),
               })}
@@ -156,22 +164,14 @@ const RequestCardError = ({ requestData }: RequestCardErrorProps) => {
                     </Badge>
                   ) : (
                     <StatusBadge
-                      status={
-                        requestData.media[
-                          requestData.is4k ? 'status4k' : 'status'
-                        ]
-                      }
+                      status={requestData.media.status}
                       downloadItem={requestDownloadStatus}
                       title={intl.formatMessage(messages.unknowntitle)}
                       inProgress={requestDownloadStatus.length > 0}
-                      is4k={requestData.is4k}
                       mediaType={requestData.type}
-                      plexUrl={requestData.is4k ? plexUrl4k : plexUrl}
-                      serviceUrl={
-                        requestData.is4k
-                          ? requestData.media.serviceUrl4k
-                          : requestData.media.serviceUrl
-                      }
+                      mbid={requestData.media.mbid}
+                      plexUrl={plexUrl}
+                      serviceUrl={requestData.media.serviceUrl}
                     />
                   )}
                 </div>
@@ -214,7 +214,7 @@ const RequestCardError = ({ requestData }: RequestCardErrorProps) => {
 
 interface RequestCardProps {
   request: NonFunctionProperties<MediaRequest>;
-  onTitleData?: (requestId: number, title: MovieDetails | TvDetails) => void;
+  onTitleData?: (requestId: number, title: MusicDetails) => void;
 }
 
 const RequestCard = ({ request, onTitleData }: RequestCardProps) => {
@@ -229,14 +229,9 @@ const RequestCard = ({ request, onTitleData }: RequestCardProps) => {
     'approve' | 'decline' | null
   >(null);
   const [showEditModal, setShowEditModal] = useState(false);
-  const url =
-    request.type === 'movie'
-      ? `/api/v1/movie/${request.media.tmdbId}`
-      : `/api/v1/tv/${request.media.tmdbId}`;
+  const url = `/api/v1/${request.type}/${request.media.mbid}`;
 
-  const { data: title, error } = useSWR<MovieDetails | TvDetails>(
-    inView ? `${url}` : null
-  );
+  const { data: title, error } = useSWR<MusicDetails>(inView ? url : null);
   const {
     data: requestData,
     error: requestError,
@@ -255,11 +250,9 @@ const RequestCard = ({ request, onTitleData }: RequestCardProps) => {
     }
   );
 
-  const { mediaUrl: plexUrl, mediaUrl4k: plexUrl4k } = useDeepLinks({
+  const { mediaUrl: plexUrl } = useDeepLinks({
     mediaUrl: requestData?.media?.mediaUrl,
-    mediaUrl4k: requestData?.media?.mediaUrl4k,
     iOSPlexUrl: requestData?.media?.iOSPlexUrl,
-    iOSPlexUrl4k: requestData?.media?.iOSPlexUrl4k,
   });
 
   const modifyRequest = async (type: 'approve' | 'decline') => {
@@ -326,17 +319,18 @@ const RequestCard = ({ request, onTitleData }: RequestCardProps) => {
   }
 
   const requestDownloadStatus = getRequestDownloadStatus(
-    requestData.media[requestData.is4k ? 'downloadStatus4k' : 'downloadStatus'],
-    requestData.type === 'tv'
-      ? requestData.seasons.map((season) => season.seasonNumber)
-      : []
+    requestData.media.downloadStatus
   );
+
+  const mediaStatus = requestData.is4k
+    ? requestData.media.status4k
+    : requestData.media.status;
 
   return (
     <>
       <RequestModal
         show={showEditModal}
-        tmdbId={request.media.tmdbId}
+        mbid={request.media.mbid}
         type={request.type}
         is4k={request.is4k}
         editRequest={request}
@@ -350,12 +344,12 @@ const RequestCard = ({ request, onTitleData }: RequestCardProps) => {
         className="relative flex w-72 overflow-hidden rounded-xl bg-gray-800 bg-cover bg-center p-4 text-gray-400 shadow ring-1 ring-gray-700 sm:w-96"
         data-testid="request-card"
       >
-        {title.backdropPath && (
+        {titleImage(title) && (
           <div className="absolute inset-0 z-0">
             <CachedImage
-              type="tmdb"
+              type="musicbrainz"
               alt=""
-              src={`https://image.tmdb.org/t/p/w1920_and_h800_multi_faces/${title.backdropPath}`}
+              src={titleImage(title) ?? ''}
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               fill
             />
@@ -373,20 +367,13 @@ const RequestCard = ({ request, onTitleData }: RequestCardProps) => {
           data-testid="request-card-title"
         >
           <div className="hidden text-xs font-medium text-white sm:flex">
-            {(isMovie(title) ? title.releaseDate : title.firstAirDate)?.slice(
-              0,
-              4
-            )}
+            {titleYear(title)}
           </div>
           <Link
-            href={
-              request.type === 'movie'
-                ? `/movie/${requestData.media.tmdbId}`
-                : `/tv/${requestData.media.tmdbId}`
-            }
+            href={detailHref(request.type, requestData.media.mbid)}
             className="overflow-hidden overflow-ellipsis whitespace-nowrap text-base font-bold text-white hover:underline sm:text-lg"
           >
-            {isMovie(title) ? title.title : title.name}
+            {titleName(title)}
           </Link>
           {hasPermission(
             [Permission.MANAGE_REQUESTS, Permission.REQUEST_VIEW],
@@ -413,26 +400,6 @@ const RequestCard = ({ request, onTitleData }: RequestCardProps) => {
               </Link>
             </div>
           )}
-          {!isMovie(title) && request.seasons.length > 0 && (
-            <div className="my-0.5 hidden items-center text-sm sm:my-1 sm:flex">
-              <span className="mr-2 font-bold">
-                {intl.formatMessage(messages.seasons, {
-                  seasonCount: request.seasons.length,
-                })}
-              </span>
-              <div className="hide-scrollbar overflow-x-scroll">
-                {request.seasons.map((season) => (
-                  <span key={`season-${season.id}`} className="mr-2">
-                    <Badge>
-                      {season.seasonNumber === 0
-                        ? intl.formatMessage(globalMessages.specials)
-                        : season.seasonNumber}
-                    </Badge>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
           <div className="mt-2 flex items-center text-sm sm:mt-1">
             <span className="mr-2 hidden font-bold sm:block">
               {intl.formatMessage(globalMessages.status)}
@@ -444,36 +411,29 @@ const RequestCard = ({ request, onTitleData }: RequestCardProps) => {
             ) : requestData.status === MediaRequestStatus.FAILED ? (
               <Badge
                 badgeType="danger"
-                href={`/${requestData.type}/${requestData.media.tmdbId}?manage=1`}
+                href={`${detailHref(requestData.type, requestData.media.mbid)}?manage=1`}
               >
                 {intl.formatMessage(globalMessages.failed)}
               </Badge>
             ) : requestData.status === MediaRequestStatus.PENDING &&
-              requestData.media[requestData.is4k ? 'status4k' : 'status'] ===
-                MediaStatus.DELETED ? (
+              mediaStatus === MediaStatus.DELETED ? (
               <Badge
                 badgeType="warning"
-                href={`/${requestData.type}/${requestData.media.tmdbId}?manage=1`}
+                href={`${detailHref(requestData.type, requestData.media.mbid)}?manage=1`}
               >
                 {intl.formatMessage(globalMessages.pending)}
               </Badge>
             ) : (
               <StatusBadge
-                status={
-                  requestData.media[requestData.is4k ? 'status4k' : 'status']
-                }
+                status={mediaStatus}
                 downloadItem={requestDownloadStatus}
-                title={isMovie(title) ? title.title : title.name}
+                title={titleName(title)}
                 inProgress={requestDownloadStatus.length > 0}
                 is4k={requestData.is4k}
-                tmdbId={requestData.media.tmdbId}
+                mbid={requestData.media.mbid}
                 mediaType={requestData.type}
-                plexUrl={requestData.is4k ? plexUrl4k : plexUrl}
-                serviceUrl={
-                  requestData.is4k
-                    ? requestData.media.serviceUrl4k
-                    : requestData.media.serviceUrl
-                }
+                plexUrl={plexUrl}
+                serviceUrl={requestData.media.serviceUrl}
               />
             )}
           </div>
@@ -561,8 +521,7 @@ const RequestCard = ({ request, onTitleData }: RequestCardProps) => {
             {requestData.status === MediaRequestStatus.PENDING &&
               !hasPermission(Permission.MANAGE_REQUESTS) &&
               requestData.requestedBy.id === user?.id &&
-              (requestData.type === 'tv' ||
-                hasPermission(Permission.REQUEST_ADVANCED)) && (
+              hasPermission(Permission.REQUEST_ADVANCED) && (
                 <div>
                   {!hasPermission(Permission.MANAGE_REQUESTS) && (
                     <Button
@@ -617,20 +576,12 @@ const RequestCard = ({ request, onTitleData }: RequestCardProps) => {
           </div>
         </div>
         <Link
-          href={
-            request.type === 'movie'
-              ? `/movie/${requestData.media.tmdbId}`
-              : `/tv/${requestData.media.tmdbId}`
-          }
+          href={detailHref(request.type, requestData.media.mbid)}
           className="w-20 flex-shrink-0 scale-100 transform-gpu cursor-pointer overflow-hidden rounded-md shadow-sm transition duration-300 hover:scale-105 hover:shadow-md sm:w-28"
         >
           <CachedImage
-            type="tmdb"
-            src={
-              title.posterPath
-                ? `https://image.tmdb.org/t/p/w600_and_h900_bestv2${title.posterPath}`
-                : '/images/seerr_poster_not_found.png'
-            }
+            type="musicbrainz"
+            src={titleImage(title) ?? '/images/seerr_poster_not_found.png'}
             alt=""
             sizes="100vw"
             style={{ width: '100%', height: 'auto' }}

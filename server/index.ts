@@ -16,7 +16,6 @@ import SlackAgent from '@server/lib/notifications/agents/slack';
 import TelegramAgent from '@server/lib/notifications/agents/telegram';
 import WebhookAgent from '@server/lib/notifications/agents/webhook';
 import WebPushAgent from '@server/lib/notifications/agents/webpush';
-import checkOverseerrMerge from '@server/lib/overseerrMerge';
 import { SessionStore } from '@server/lib/sessionStore';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
@@ -40,11 +39,8 @@ import type { NextFunction, Request, Response } from 'express';
 import express from 'express';
 import * as OpenApiValidator from 'express-openapi-validator';
 import session from 'express-session';
-import fs from 'fs/promises';
-import yaml from 'js-yaml';
 import next from 'next';
 import path from 'path';
-import swaggerUi from 'swagger-ui-express';
 
 const API_SPEC_PATH = path.join(__dirname, '../seerr-api.yml');
 
@@ -62,9 +58,6 @@ if (!appDataPermissions()) {
 app
   .prepare()
   .then(async () => {
-    // Run Overseerr to Seerr migration
-    await checkOverseerrMerge();
-
     const dbConnection = dataSource.isInitialized
       ? dataSource
       : await dataSource.initialize();
@@ -228,15 +221,17 @@ app
         store: new SessionStore(),
       })
     );
-    const apiSpecContent = await fs.readFile(API_SPEC_PATH, 'utf-8');
-    const apiDocs = yaml.load(apiSpecContent) as Record<string, unknown>;
-    server.use('/api-docs', swaggerUi.serve, swaggerUi.setup(apiDocs));
-    server.use(
-      OpenApiValidator.middleware({
-        apiSpec: API_SPEC_PATH,
-        validateRequests: true,
-      })
-    );
+    // The bundled OpenAPI spec (seerr-api.yml) still describes the original
+    // movie/TV API. In this music-only fork the request validation is disabled
+    // until the spec is regenerated for the MusicBrainz/Lidarr endpoints.
+    if (process.env.MUSICSEERR_ENABLE_OPENAPI_VALIDATOR === 'true') {
+      server.use(
+        OpenApiValidator.middleware({
+          apiSpec: API_SPEC_PATH,
+          validateRequests: true,
+        })
+      );
+    }
     /**
      * This is a workaround to convert dates to strings before they are validated by
      * OpenAPI validator. Otherwise, they are treated as objects instead of strings

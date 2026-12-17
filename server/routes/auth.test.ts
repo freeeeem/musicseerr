@@ -628,19 +628,10 @@ describe('GET /auth/me', () => {
 
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(Object.keys(res.body.settings).sort(), [
-      'discoverRegion',
       'locale',
       'notificationTypes',
-      'originalLanguage',
-      'streamingRegion',
-      'watchlistSyncMovies',
-      'watchlistSyncTv',
     ]);
     assert.strictEqual(res.body.settings.locale, allowlistedSettings.locale);
-    assert.strictEqual(
-      res.body.settings.discoverRegion,
-      allowlistedSettings.discoverRegion
-    );
     assertNoCredentials(res.body);
   });
 });

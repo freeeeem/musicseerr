@@ -1,6 +1,7 @@
 import ProgressCircle from '@app/components/Common/ProgressCircle';
 import defineMessages from '@app/utils/defineMessages';
 import { ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/24/solid';
+import type { MediaType } from '@server/constants/media';
 import type { QuotaStatus } from '@server/interfaces/api/userInterfaces';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -9,8 +10,7 @@ import { useIntl } from 'react-intl';
 const messages = defineMessages('components.RequestModal.QuotaDisplay', {
   requestsremaining:
     '{remaining, plural, =0 {No} other {<strong>#</strong>}} {type} {remaining, plural, one {request} other {requests}} remaining',
-  movielimit: '{limit, plural, one {movie} other {movies}}',
-  seasonlimit: '{limit, plural, one {season} other {seasons}}',
+  musiclimit: '{limit, plural, one {music item} other {music items}}',
   allowedRequests:
     'You are allowed to request <strong>{limit}</strong> {type}{days, plural, =0 {} one { every day} other { every <strong>{days}</strong> days}}.',
   allowedRequestsUser:
@@ -19,29 +19,20 @@ const messages = defineMessages('components.RequestModal.QuotaDisplay', {
     'You can view a summary of your request limits on your <ProfileLink>profile page</ProfileLink>.',
   quotaLinkUser:
     "You can view a summary of this user's request limits on their <ProfileLink>profile page</ProfileLink>.",
-  movie: 'movie',
-  season: 'season',
-  notenoughseasonrequests: 'Not enough season requests remaining',
-  requiredquota:
-    'You need to have at least <strong>{seasons}</strong> {seasons, plural, one {season request} other {season requests}} remaining in order to submit a request for this series.',
-  requiredquotaUser:
-    'This user needs to have at least <strong>{seasons}</strong> {seasons, plural, one {season request} other {season requests}} remaining in order to submit a request for this series.',
+  music: 'music',
 });
 
 interface QuotaDisplayProps {
   quota?: QuotaStatus;
-  mediaType: 'movie' | 'tv';
+  mediaType: MediaType;
   userOverride?: number | null;
   remaining?: number;
-  overLimit?: number;
 }
 
 const QuotaDisplay = ({
   quota,
-  mediaType,
   userOverride,
   remaining,
-  overLimit,
 }: QuotaDisplayProps) => {
   const intl = useIntl();
   const [showDetails, setShowDetails] = useState(false);
@@ -73,15 +64,11 @@ const QuotaDisplay = ({
           }`}
         >
           <div className="ml-2 text-lg">
-            {overLimit !== undefined
-              ? intl.formatMessage(messages.notenoughseasonrequests)
-              : intl.formatMessage(messages.requestsremaining, {
-                  remaining: remaining ?? quota?.remaining ?? 0,
-                  type: intl.formatMessage(
-                    mediaType === 'movie' ? messages.movie : messages.season
-                  ),
-                  strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
-                })}
+            {intl.formatMessage(messages.requestsremaining, {
+              remaining: remaining ?? quota?.remaining ?? 0,
+              type: intl.formatMessage(messages.music),
+              strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+            })}
           </div>
         </div>
         <div className="flex flex-1 justify-end">
@@ -94,19 +81,6 @@ const QuotaDisplay = ({
       </div>
       {showDetails && (
         <div className="mt-4">
-          {overLimit !== undefined && (
-            <div className="mb-2">
-              {intl.formatMessage(
-                userOverride
-                  ? messages.requiredquotaUser
-                  : messages.requiredquota,
-                {
-                  seasons: overLimit,
-                  strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
-                }
-              )}
-            </div>
-          )}
           <div>
             {intl.formatMessage(
               userOverride
@@ -115,12 +89,9 @@ const QuotaDisplay = ({
               {
                 limit: quota?.limit,
                 days: quota?.days,
-                type: intl.formatMessage(
-                  mediaType === 'movie'
-                    ? messages.movielimit
-                    : messages.seasonlimit,
-                  { limit: quota?.limit }
-                ),
+                type: intl.formatMessage(messages.musiclimit, {
+                  limit: quota?.limit,
+                }),
                 strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
               }
             )}

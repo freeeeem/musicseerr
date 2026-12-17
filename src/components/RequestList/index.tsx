@@ -51,7 +51,7 @@ type Sort = 'added' | 'modified';
 
 type SortDirection = 'asc' | 'desc';
 
-type MediaType = 'all' | 'movie' | 'tv';
+type MediaType = 'all' | 'artist' | 'album';
 
 const RequestList = () => {
   const router = useRouter();
@@ -188,11 +188,11 @@ const RequestList = () => {
               <option value="all">
                 {intl.formatMessage(globalMessages.all)}
               </option>
-              <option value="movie">
-                {intl.formatMessage(globalMessages.movies)}
+              <option value="artist">
+                {intl.formatMessage(globalMessages.artists)}
               </option>
-              <option value="tv">
-                {intl.formatMessage(globalMessages.tvshows)}
+              <option value="album">
+                {intl.formatMessage(globalMessages.albums)}
               </option>
             </select>
           </div>
@@ -293,18 +293,16 @@ const RequestList = () => {
       </div>
 
       {data.serviceErrors &&
-        (data.serviceErrors.radarr.length > 0 ||
-          data.serviceErrors.sonarr.length > 0) &&
+        data.serviceErrors.lidarr.length > 0 &&
         (hasPermission(Permission.MANAGE_REQUESTS) ||
           hasPermission(Permission.REQUEST_ADVANCED)) && (
           <div className="service-error-banner">
             <ExclamationTriangleIcon className="h-5 w-5 flex-shrink-0" />
             <span>
               {intl.formatMessage(messages.unableToConnect, {
-                services: [
-                  ...data.serviceErrors.radarr.map((s) => s.name),
-                  ...data.serviceErrors.sonarr.map((s) => s.name),
-                ].join(', '),
+                services: data.serviceErrors.lidarr
+                  .map((s) => s.name)
+                  .join(', '),
               })}
             </span>
           </div>

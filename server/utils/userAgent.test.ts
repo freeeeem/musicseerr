@@ -43,7 +43,7 @@ class TestExternalAPI extends ExternalAPI {
 
 describe('outbound user agent', () => {
   it('identifies the application by name and version', () => {
-    assert.match(getUserAgent(), /^Seerr\/.+$/);
+    assert.match(getUserAgent(), /^MusicReq\/.+$/);
   });
 
   it('is sent by clients built on ExternalAPI', async () => {

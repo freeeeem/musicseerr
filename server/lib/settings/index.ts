@@ -18,7 +18,7 @@ export interface Library {
   id: string;
   name: string;
   enabled: boolean;
-  type: 'show' | 'movie';
+  type: 'music';
   lastScan?: number;
 }
 
@@ -86,21 +86,10 @@ export interface DVRSettings {
   overrideRule: number[];
 }
 
-export interface RadarrSettings extends DVRSettings {
-  minimumAvailability: string;
-}
-
-export interface SonarrSettings extends DVRSettings {
-  seriesType: 'standard' | 'daily' | 'anime';
-  animeSeriesType: 'standard' | 'daily' | 'anime';
-  activeAnimeProfileId?: number;
-  activeAnimeProfileName?: string;
-  activeAnimeDirectory?: string;
-  activeAnimeLanguageProfileId?: number;
-  activeLanguageProfileId?: number;
-  animeTags?: number[];
-  enableSeasonFolders: boolean;
-  monitorNewItems: 'all' | 'none';
+export interface LidarrSettings extends DVRSettings {
+  activeMetadataProfileId?: number;
+  activeMetadataProfileName?: string;
+  monitorNewItems: 'all' | 'none' | 'new';
 }
 
 interface Quota {
@@ -108,14 +97,12 @@ interface Quota {
   quotaDays?: number;
 }
 
-export enum MetadataProviderType {
-  TMDB = 'tmdb',
-  TVDB = 'tvdb',
-}
-
-export interface MetadataSettings {
-  tv: MetadataProviderType;
-  anime: MetadataProviderType;
+/**
+ * Optional Last.fm API key, used for global artist/album charts in the
+ * discover section. MusicBrainz itself needs no key.
+ */
+export interface LastFmSettings {
+  apiKey: string;
 }
 
 export interface ProxySettings {
@@ -136,8 +123,7 @@ export interface MainSettings {
   cacheImages: boolean;
   defaultPermissions: number;
   defaultQuotas: {
-    movie: Quota;
-    tv: Quota;
+    music: Quota;
   };
   hideAvailable: boolean;
   hideBlocklisted: boolean;
@@ -145,18 +131,10 @@ export interface MainSettings {
   localLogin: boolean;
   mediaServerLogin: boolean;
   newPlexLogin: boolean;
-  discoverRegion: string;
-  streamingRegion: string;
-  originalLanguage: string;
-  blocklistRegion: string;
-  blocklistLanguage: string;
   blocklistedTags: string;
   blocklistedTagsLimit: number;
   mediaServerType: number;
-  partialRequestsEnabled: boolean;
-  enableSpecialEpisodes: boolean;
   locale: string;
-  youtubeUrl: string;
   versionCheck: boolean;
 }
 
@@ -198,17 +176,10 @@ interface FullPublicSettings extends PublicSettings {
   hideRequested: boolean;
   localLogin: boolean;
   mediaServerLogin: boolean;
-  movie4kEnabled: boolean;
-  series4kEnabled: boolean;
-  discoverRegion: string;
-  streamingRegion: string;
-  originalLanguage: string;
   mediaServerType: number;
   jellyfinExternalHost?: string;
   jellyfinForgotPasswordUrl?: string;
   jellyfinServerName?: string;
-  partialRequestsEnabled: boolean;
-  enableSpecialEpisodes: boolean;
   cacheImages: boolean;
   vapidPublic: string;
   enablePushRegistration: boolean;
@@ -216,7 +187,6 @@ interface FullPublicSettings extends PublicSettings {
   emailEnabled: boolean;
   userEmailRequired: boolean;
   newPlexLogin: boolean;
-  youtubeUrl: string;
   versionCheck: boolean;
   plexClientIdentifier: string;
 }
@@ -364,8 +334,7 @@ export type JobId =
   | 'plex-full-scan'
   | 'plex-watchlist-sync'
   | 'plex-refresh-token'
-  | 'radarr-scan'
-  | 'sonarr-scan'
+  | 'lidarr-scan'
   | 'download-sync'
   | 'download-sync-reset'
   | 'jellyfin-recently-added-scan'
@@ -383,13 +352,12 @@ export interface AllSettings {
   plex: PlexSettings;
   jellyfin: JellyfinSettings;
   tautulli: TautulliSettings;
-  radarr: RadarrSettings[];
-  sonarr: SonarrSettings[];
+  lidarr: LidarrSettings[];
   public: PublicSettings;
   notifications: NotificationSettings;
   jobs: Record<JobId, JobSettings>;
   network: NetworkSettings;
-  metadataSettings: MetadataSettings;
+  lastfm: LastFmSettings;
   migrations: string[];
 }
 
@@ -409,13 +377,12 @@ class Settings {
       vapidPublic: '',
       main: {
         apiKey: '',
-        applicationTitle: 'Seerr',
+        applicationTitle: 'MusicSeerr',
         applicationUrl: '',
         cacheImages: false,
         defaultPermissions: Permission.REQUEST,
         defaultQuotas: {
-          movie: {},
-          tv: {},
+          music: {},
         },
         hideAvailable: false,
         hideBlocklisted: false,
@@ -423,18 +390,10 @@ class Settings {
         localLogin: true,
         mediaServerLogin: true,
         newPlexLogin: true,
-        discoverRegion: '',
-        streamingRegion: '',
-        originalLanguage: '',
-        blocklistRegion: '',
-        blocklistLanguage: '',
         blocklistedTags: '',
         blocklistedTagsLimit: 50,
         mediaServerType: MediaServerType.NOT_CONFIGURED,
-        partialRequestsEnabled: true,
-        enableSpecialEpisodes: false,
         locale: 'en',
-        youtubeUrl: '',
         versionCheck: true,
       },
       plex: {
@@ -457,12 +416,10 @@ class Settings {
         apiKey: '',
       },
       tautulli: {},
-      metadataSettings: {
-        tv: MetadataProviderType.TMDB,
-        anime: MetadataProviderType.TMDB,
+      lastfm: {
+        apiKey: '',
       },
-      radarr: [],
-      sonarr: [],
+      lidarr: [],
       public: {
         initialized: false,
       },
@@ -587,11 +544,8 @@ class Settings {
         'plex-refresh-token': {
           schedule: '0 0 5 * * *',
         },
-        'radarr-scan': {
+        'lidarr-scan': {
           schedule: '0 0 4 * * *',
-        },
-        'sonarr-scan': {
-          schedule: '0 30 4 * * *',
         },
         'availability-sync': {
           schedule: '0 0 5 * * *',
@@ -675,31 +629,20 @@ class Settings {
     this.data.tautulli = mergeSettings(this.data.tautulli, data);
   }
 
-  get metadataSettings(): MetadataSettings {
-    return this.data.metadataSettings;
+  get lastfm(): LastFmSettings {
+    return this.data.lastfm;
   }
 
-  set metadataSettings(data: MetadataSettings) {
-    this.data.metadataSettings = mergeSettings(
-      this.data.metadataSettings,
-      data
-    );
+  set lastfm(data: LastFmSettings) {
+    this.data.lastfm = mergeSettings(this.data.lastfm, data);
   }
 
-  get radarr(): RadarrSettings[] {
-    return this.data.radarr;
+  get lidarr(): LidarrSettings[] {
+    return this.data.lidarr;
   }
 
-  set radarr(data: RadarrSettings[]) {
-    this.data.radarr = data;
-  }
-
-  get sonarr(): SonarrSettings[] {
-    return this.data.sonarr;
-  }
-
-  set sonarr(data: SonarrSettings[]) {
-    this.data.sonarr = data;
+  set lidarr(data: LidarrSettings[]) {
+    this.data.lidarr = data;
   }
 
   get public(): PublicSettings {
@@ -722,18 +665,7 @@ class Settings {
       mediaServerLogin: this.data.main.mediaServerLogin,
       jellyfinExternalHost: this.data.jellyfin.externalHostname,
       jellyfinForgotPasswordUrl: this.data.jellyfin.jellyfinForgotPasswordUrl,
-      movie4kEnabled: this.data.radarr.some(
-        (radarr) => radarr.is4k && radarr.isDefault
-      ),
-      series4kEnabled: this.data.sonarr.some(
-        (sonarr) => sonarr.is4k && sonarr.isDefault
-      ),
-      discoverRegion: this.data.main.discoverRegion,
-      streamingRegion: this.data.main.streamingRegion,
-      originalLanguage: this.data.main.originalLanguage,
       mediaServerType: this.main.mediaServerType,
-      partialRequestsEnabled: this.data.main.partialRequestsEnabled,
-      enableSpecialEpisodes: this.data.main.enableSpecialEpisodes,
       cacheImages: this.data.main.cacheImages,
       vapidPublic: this.vapidPublic,
       enablePushRegistration: this.data.notifications.agents.webpush.enabled,
@@ -742,7 +674,6 @@ class Settings {
       userEmailRequired:
         this.data.notifications.agents.email.options.userEmailRequired,
       newPlexLogin: this.data.main.newPlexLogin,
-      youtubeUrl: this.data.main.youtubeUrl,
       versionCheck: this.data.main.versionCheck,
       plexClientIdentifier: this.data.clientId,
     };

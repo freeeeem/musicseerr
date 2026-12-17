@@ -7,8 +7,8 @@ export enum MediaRequestStatus {
 }
 
 export enum MediaType {
-  MOVIE = 'movie',
-  TV = 'tv',
+  ARTIST = 'artist',
+  ALBUM = 'album',
 }
 
 export enum MediaStatus {

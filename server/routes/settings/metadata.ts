@@ -1,153 +1,67 @@
-import TheMovieDb from '@server/api/themoviedb';
-import Tvdb from '@server/api/tvdb';
-import {
-  getSettings,
-  MetadataProviderType,
-  type MetadataSettings,
-} from '@server/lib/settings';
+import MusicBrainzAPI from '@server/api/musicbrainz';
+import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { Router } from 'express';
 
-function getTestResultString(testValue: number): string {
-  if (testValue === -1) return 'not tested';
-  if (testValue === 0) return 'failed';
-  return 'ok';
-}
-
+// Music-only: metadata comes from MusicBrainz (no API key needed); the only
+// configurable piece is the optional Last.fm API key used for charts.
 const metadataRoutes = Router();
 
 metadataRoutes.get('/', (_req, res) => {
   const settings = getSettings();
   res.status(200).json({
-    tv: settings.metadataSettings.tv,
-    anime: settings.metadataSettings.anime,
+    provider: 'musicbrainz',
+    lastfm: { apiKey: settings.lastfm.apiKey },
   });
 });
 
-metadataRoutes.put('/', async (req, res) => {
+metadataRoutes.put('/', async (req, res, next) => {
   const settings = getSettings();
-  const body = req.body as MetadataSettings;
-
-  let tvdbTest = -1;
-  let tmdbTest = -1;
+  const body = req.body as { lastfm?: { apiKey?: string } };
 
   try {
-    if (
-      body.tv === MetadataProviderType.TVDB ||
-      body.anime === MetadataProviderType.TVDB
-    ) {
-      tvdbTest = 0;
-      const tvdb = await Tvdb.getInstance();
-      await tvdb.test();
-      tvdbTest = 1;
+    if (body.lastfm && typeof body.lastfm.apiKey === 'string') {
+      settings.lastfm = { apiKey: body.lastfm.apiKey };
+      await settings.save();
     }
+
+    return res.status(200).json({
+      provider: 'musicbrainz',
+      lastfm: { apiKey: settings.lastfm.apiKey },
+    });
   } catch (e) {
-    logger.error('Failed to test metadata provider', {
+    logger.error('Failed to save metadata settings', {
+      label: 'Metadata',
+      message: e.message,
+    });
+    return next({ status: 500, message: 'Failed to save settings.' });
+  }
+});
+
+metadataRoutes.post('/test', async (_req, res) => {
+  let musicbrainzTest = -1;
+
+  try {
+    const mb = new MusicBrainzAPI();
+    await mb.searchArtists('a', 1, 1);
+    musicbrainzTest = 1;
+  } catch (e) {
+    logger.error('Failed to test MusicBrainz', {
       label: 'Metadata',
       message: e.message,
     });
   }
 
-  try {
-    if (
-      body.tv === MetadataProviderType.TMDB ||
-      body.anime === MetadataProviderType.TMDB
-    ) {
-      tmdbTest = 0;
-      const tmdb = new TheMovieDb();
-      await tmdb.getTvShow({ tvId: 1054 });
-      tmdbTest = 1;
-    }
-  } catch (e) {
-    logger.error('Failed to test metadata provider', {
-      label: 'MetadataProvider',
-      message: e.message,
-    });
-  }
+  const success = musicbrainzTest !== 0;
+  const statusCode = success ? 200 : 500;
 
-  // If a test failed, return the test results
-  if (tvdbTest === 0 || tmdbTest === 0) {
-    return res.status(500).json({
-      success: false,
-      tests: {
-        tvdb: getTestResultString(tvdbTest),
-        tmdb: getTestResultString(tmdbTest),
-      },
-    });
-  }
-
-  settings.metadataSettings = {
-    tv: body.tv,
-    anime: body.anime,
-  };
-  await settings.save();
-
-  res.status(200).json({
-    success: true,
-    tv: body.tv,
-    anime: body.anime,
+  return res.status(statusCode).json({
+    success,
     tests: {
-      tvdb: getTestResultString(tvdbTest),
-      tmdb: getTestResultString(tmdbTest),
+      musicbrainz:
+        musicbrainzTest === -1 ? 'not tested' : success ? 'ok' : 'failed',
     },
   });
-});
-
-metadataRoutes.post('/test', async (req, res) => {
-  let tvdbTest = -1;
-  let tmdbTest = -1;
-
-  try {
-    const body = req.body as { tmdb: boolean; tvdb: boolean };
-
-    try {
-      if (body.tmdb) {
-        tmdbTest = 0;
-        const tmdb = new TheMovieDb();
-        await tmdb.getTvShow({ tvId: 1054 });
-        tmdbTest = 1;
-      }
-    } catch (e) {
-      logger.error('Failed to test metadata provider', {
-        label: 'MetadataProvider',
-        message: e.message,
-      });
-    }
-
-    try {
-      if (body.tvdb) {
-        tvdbTest = 0;
-        const tvdb = await Tvdb.getInstance();
-        await tvdb.test();
-        tvdbTest = 1;
-      }
-    } catch (e) {
-      logger.error('Failed to test metadata provider', {
-        label: 'MetadataProvider',
-        message: e.message,
-      });
-    }
-
-    const success = !(tvdbTest === 0 || tmdbTest === 0);
-    const statusCode = success ? 200 : 500;
-
-    return res.status(statusCode).json({
-      success: success,
-      tests: {
-        tmdb: getTestResultString(tmdbTest),
-        tvdb: getTestResultString(tvdbTest),
-      },
-    });
-  } catch (e) {
-    return res.status(500).json({
-      success: false,
-      tests: {
-        tmdb: getTestResultString(tmdbTest),
-        tvdb: getTestResultString(tvdbTest),
-      },
-      error: e.message,
-    });
-  }
 });
 
 export default metadataRoutes;

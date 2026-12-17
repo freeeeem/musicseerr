@@ -15,10 +15,10 @@ import {
   PrimaryGeneratedColumn,
   Unique,
 } from 'typeorm';
-import type { ZodNumber, ZodOptional, ZodString } from 'zod';
+import type { ZodOptional, ZodString } from 'zod';
 
 @Entity()
-@Unique(['tmdbId', 'mediaType'])
+@Unique(['mbid', 'mediaType'])
 export class Blocklist implements BlocklistItem {
   @PrimaryGeneratedColumn()
   public id: number;
@@ -31,7 +31,7 @@ export class Blocklist implements BlocklistItem {
 
   @Column()
   @Index()
-  public tmdbId: number;
+  public mbid: string;
 
   @ManyToOne(() => User, (user) => user.id, {
     eager: true,
@@ -62,7 +62,7 @@ export class Blocklist implements BlocklistItem {
       blocklistRequest: {
         mediaType: MediaType;
         title?: ZodOptional<ZodString>['_output'];
-        tmdbId: ZodNumber['_output'];
+        mbid: string;
         blocklistedTags?: string;
       };
     },
@@ -76,7 +76,7 @@ export class Blocklist implements BlocklistItem {
     const mediaRepository = em.getRepository(Media);
     let media = await mediaRepository.findOne({
       where: {
-        tmdbId: blocklistRequest.tmdbId,
+        mbid: blocklistRequest.mbid,
         mediaType: blocklistRequest.mediaType,
       },
     });
@@ -87,7 +87,7 @@ export class Blocklist implements BlocklistItem {
 
     if (!media) {
       media = new Media({
-        tmdbId: blocklistRequest.tmdbId,
+        mbid: blocklistRequest.mbid,
         status: MediaStatus.BLOCKLISTED,
         status4k: MediaStatus.BLOCKLISTED,
         mediaType: blocklistRequest.mediaType,

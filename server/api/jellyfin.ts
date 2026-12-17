@@ -73,7 +73,7 @@ interface JellyfinMediaFolder {
 }
 
 export interface JellyfinLibrary {
-  type: 'show' | 'movie';
+  type: 'music';
   key: string;
   title: string;
   agent: string;
@@ -83,12 +83,12 @@ export interface JellyfinLibraryItem {
   Name: string;
   Id: string;
   HasSubtitles: boolean;
-  Type: 'Movie' | 'Episode' | 'Season' | 'Series';
+  Type: 'MusicArtist' | 'MusicAlbum' | 'Audio';
   LocationType: 'FileSystem' | 'Offline' | 'Remote' | 'Virtual';
-  SeriesName?: string;
-  SeriesId?: string;
-  SeasonId?: string;
-  SeasonName?: string;
+  AlbumId?: string;
+  ArtistIds?: string[];
+  Album?: string;
+  Artists?: string[];
   IndexNumber?: number;
   IndexNumberEnd?: number;
   ParentIndexNumber?: number;
@@ -117,11 +117,10 @@ export interface JellyfinMediaSource {
 
 export interface JellyfinLibraryItemExtended extends JellyfinLibraryItem {
   ProviderIds: {
-    Tmdb?: string;
-    TheMovieDb?: string;
-    Imdb?: string;
-    Tvdb?: string;
-    AniDB?: string;
+    MusicBrainzArtist?: string;
+    MusicBrainzAlbum?: string;
+    MusicBrainzRelease?: string;
+    MusicBrainzTrack?: string;
   };
   MediaSources?: JellyfinMediaSource[];
   Width?: number;
@@ -129,10 +128,6 @@ export interface JellyfinLibraryItemExtended extends JellyfinLibraryItem {
   IsHD?: boolean;
   DateCreated?: string;
 }
-
-type EpisodeReturn<T> = T extends { includeMediaInfo: true }
-  ? JellyfinLibraryItemExtended[]
-  : JellyfinLibraryItem[];
 
 export interface JellyfinItemsReponse {
   Items: JellyfinLibraryItemExtended[];
@@ -422,11 +417,12 @@ class JellyfinAPI extends ExternalAPI {
 
   private mapLibraries(mediaFolders: JellyfinMediaFolder[]): JellyfinLibrary[] {
     const excludedTypes = [
-      'music',
       'books',
       'musicvideos',
       'homevideos',
       'boxsets',
+      'movies',
+      'shows',
     ];
 
     return mediaFolders
@@ -440,7 +436,7 @@ class JellyfinAPI extends ExternalAPI {
         return <JellyfinLibrary>{
           key: Item.Id,
           title: Item.Name,
-          type: Item.CollectionType === 'movies' ? 'movie' : 'show',
+          type: 'music',
           agent: 'jellyfin',
         };
       });
@@ -449,7 +445,7 @@ class JellyfinAPI extends ExternalAPI {
   public async getLibraryContents(id: string): Promise<JellyfinLibraryItem[]> {
     try {
       const libraryItemsResponse = await this.get<any>(
-        `/Items?SortBy=SortName&SortOrder=Ascending&IncludeItemTypes=Series,Movie,Others&Recursive=true&StartIndex=0&ParentId=${id}&collapseBoxSetItems=false`
+        `/Items?SortBy=SortName&SortOrder=Ascending&IncludeItemTypes=MusicArtist,MusicAlbum&Recursive=true&StartIndex=0&ParentId=${id}`
       );
 
       return libraryItemsResponse.Items.filter(
@@ -521,62 +517,6 @@ class JellyfinAPI extends ExternalAPI {
         `Something went wrong while getting library content from the Jellyfin server: ${e.message}`,
         { label: 'Jellyfin API', error: e.response?.status }
       );
-      if (!e.response) {
-        throw new ApiError(502, ApiErrorCode.ConnectionError);
-      }
-
-      throw new ApiError(e.response.status, ApiErrorCode.InvalidAuthToken);
-    }
-  }
-
-  public async getSeasons(seriesID: string): Promise<JellyfinLibraryItem[]> {
-    try {
-      const seasonResponse = await this.get<any>(`/Shows/${seriesID}/Seasons`);
-
-      return seasonResponse.Items;
-    } catch (e) {
-      logger.error(
-        `Something went wrong while getting the list of seasons from the Jellyfin server: ${e.message}`,
-        { label: 'Jellyfin API', error: e.response?.status }
-      );
-
-      if (!e.response) {
-        throw new ApiError(502, ApiErrorCode.ConnectionError);
-      }
-
-      throw new ApiError(e.response.status, ApiErrorCode.InvalidAuthToken);
-    }
-  }
-
-  public async getEpisodes<
-    T extends { includeMediaInfo?: boolean } | undefined = undefined,
-  >(
-    seriesID: string,
-    seasonID: string,
-    options?: T
-  ): Promise<EpisodeReturn<T>> {
-    try {
-      const episodeResponse = await this.get<any>(
-        `/Shows/${seriesID}/Episodes`,
-        {
-          params: {
-            seasonId: seasonID,
-            ...(options?.includeMediaInfo && { fields: 'MediaSources' }),
-          },
-        }
-      );
-
-      return episodeResponse.Items.filter(
-        (item: JellyfinLibraryItem) =>
-          item.LocationType !== 'Virtual' &&
-          (!item.SeasonId || item.SeasonId === seasonID)
-      );
-    } catch (e) {
-      logger.error(
-        `Something went wrong while getting the list of episodes from the Jellyfin server: ${e.message}`,
-        { label: 'Jellyfin API', error: e.response?.status }
-      );
-
       if (!e.response) {
         throw new ApiError(502, ApiErrorCode.ConnectionError);
       }

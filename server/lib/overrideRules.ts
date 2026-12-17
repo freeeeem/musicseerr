@@ -1,9 +1,8 @@
-import { ANIME_KEYWORD_ID } from '@server/api/themoviedb/constants';
+import MusicBrainzAPI from '@server/api/musicbrainz';
 import type {
-  TmdbKeyword,
-  TmdbMovieDetails,
-  TmdbTvDetails,
-} from '@server/api/themoviedb/interfaces';
+  MbArtist,
+  MbReleaseGroup,
+} from '@server/api/musicbrainz/interfaces';
 import { MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import OverrideRule from '@server/entity/OverrideRule';
@@ -16,37 +15,69 @@ export type OverrideRulesResult = {
   tags: number[] | null;
 };
 
+/**
+ * MusicBrainz tag/genre names for the requested media, used to evaluate
+ * genre/keyword override rules. Fetched lazily only when a rule needs them.
+ */
+async function getMusicTags(
+  mediaType: MediaType,
+  mbid?: string
+): Promise<{ names: string[]; country?: string } | null> {
+  if (!mbid) {
+    return null;
+  }
+
+  try {
+    const musicbrainz = new MusicBrainzAPI();
+    if (mediaType === MediaType.ARTIST) {
+      const artist: MbArtist = await musicbrainz.getArtist(mbid);
+      return {
+        names: [
+          ...(artist.genres ?? []).map((g) => g.name),
+          ...(artist.tags ?? []).map((t) => t.name),
+        ],
+        country: artist.country ?? artist.area?.['iso-3166-1']?.[0],
+      };
+    }
+
+    const releaseGroup: MbReleaseGroup =
+      await musicbrainz.getReleaseGroup(mbid);
+    return {
+      names: [
+        ...(releaseGroup.genres ?? []).map((g) => g.name),
+        ...(releaseGroup.tags ?? []).map((t) => t.name),
+      ],
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function overrideRules({
   mediaType,
   is4k,
-  tmdbMedia,
   requestUser,
   tags = null,
   serviceId,
+  mbid,
 }: {
   mediaType: MediaType;
   is4k: boolean;
-  tmdbMedia: TmdbMovieDetails | TmdbTvDetails;
   requestUser: User;
   tags?: number[] | null;
   serviceId?: number;
+  mbid?: string;
 }): Promise<OverrideRulesResult> {
   const settings = getSettings();
 
   let rootFolder: string | null = null;
   let profileId: number | null = null;
 
-  const serviceIdField =
-    mediaType === MediaType.MOVIE ? 'radarrServiceId' : 'sonarrServiceId';
   if (serviceId === undefined) {
-    const defaultRadarrId = is4k
-      ? settings.radarr.find((r) => r.is4k && r.isDefault)?.id
-      : settings.radarr.find((r) => !r.is4k && r.isDefault)?.id;
-    const defaultSonarrId = is4k
-      ? settings.sonarr.find((s) => s.is4k && s.isDefault)?.id
-      : settings.sonarr.find((s) => !s.is4k && s.isDefault)?.id;
-    serviceId =
-      mediaType === MediaType.MOVIE ? defaultRadarrId : defaultSonarrId;
+    const defaultLidarrId = is4k
+      ? settings.lidarr.find((l) => l.is4k && l.isDefault)?.id
+      : settings.lidarr.find((l) => !l.is4k && l.isDefault)?.id;
+    serviceId = defaultLidarrId;
   }
 
   const overrideRuleRepository = getRepository(OverrideRule);
@@ -54,72 +85,58 @@ async function overrideRules({
     serviceId === undefined
       ? []
       : await overrideRuleRepository.find({
-          where: { [serviceIdField]: serviceId },
+          where: { lidarrServiceId: serviceId },
         });
 
-  const appliedOverrideRules = rules.filter((rule) => {
-    const hasAnimeKeyword =
-      'results' in tmdbMedia.keywords &&
-      tmdbMedia.keywords.results.some(
-        (keyword: TmdbKeyword) => keyword.id === ANIME_KEYWORD_ID
-      );
-
-    // Skip override rules if the media is an anime TV show as anime TV
-    // is handled by default and override rules do not explicitly include
-    // the anime keyword
-    if (
-      mediaType === MediaType.TV &&
-      hasAnimeKeyword &&
-      (!rule.keywords ||
-        !rule.keywords.split(',').map(Number).includes(ANIME_KEYWORD_ID))
-    ) {
-      return false;
+  // Lazily loaded MusicBrainz tags, only when a rule actually filters on them
+  let musicTags: { names: string[]; country?: string } | null | undefined;
+  const loadMusicTags = async () => {
+    if (musicTags === undefined) {
+      musicTags = await getMusicTags(mediaType, mbid);
     }
+    return musicTags;
+  };
 
+  const appliedOverrideRules = [];
+
+  for (const rule of rules) {
     if (
       rule.users &&
       !rule.users.split(',').some((userId) => Number(userId) === requestUser.id)
     ) {
-      return false;
+      continue;
     }
-    if (
-      rule.genre &&
-      !rule.genre
-        .split(',')
-        .some((genreId) =>
-          tmdbMedia.genres.map((genre) => genre.id).includes(Number(genreId))
-        )
-    ) {
-      return false;
-    }
-    if (
-      rule.language &&
-      !rule.language
-        .split('|')
-        .some((languageId) => languageId === tmdbMedia.original_language)
-    ) {
-      return false;
-    }
-    if (
-      rule.keywords &&
-      !rule.keywords.split(',').some((keywordId) => {
-        let keywordList: TmdbKeyword[] = [];
 
-        if ('keywords' in tmdbMedia.keywords) {
-          keywordList = tmdbMedia.keywords.keywords;
-        } else if ('results' in tmdbMedia.keywords) {
-          keywordList = tmdbMedia.keywords.results;
-        }
+    if (rule.genre || rule.keywords || rule.language) {
+      const tags = await loadMusicTags();
+      const names = (tags?.names ?? []).map((n) => n.toLowerCase());
 
-        return keywordList
-          .map((keyword: TmdbKeyword) => keyword.id)
-          .includes(Number(keywordId));
-      })
-    ) {
-      return false;
+      if (
+        rule.genre &&
+        !rule.genre
+          .split(',')
+          .some((genre) => names.includes(genre.trim().toLowerCase()))
+      ) {
+        continue;
+      }
+      if (
+        rule.keywords &&
+        !rule.keywords
+          .split(',')
+          .some((keyword) => names.includes(keyword.trim().toLowerCase()))
+      ) {
+        continue;
+      }
+      if (
+        rule.language &&
+        tags?.country?.toUpperCase() !== rule.language.trim().toUpperCase()
+      ) {
+        continue;
+      }
     }
-    return true;
-  });
+
+    appliedOverrideRules.push(rule);
+  }
 
   // hacky way to prioritize rules
   // TODO: make this better

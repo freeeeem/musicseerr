@@ -1,78 +1,48 @@
 <p align="center">
-<img src="./public/logo_full.svg" alt="Seerr" style="margin: 20px 0;">
+<img src="./public/logo_full.svg" alt="MusicSeerr" style="margin: 20px 0;">
 </p>
-<p align="center">
-<img src="https://github.com/seerr-team/seerr/actions/workflows/release.yml/badge.svg" alt="Seerr Release" />
-<img src="https://github.com/seerr-team/seerr/actions/workflows/ci.yml/badge.svg" alt="Seerr CI">
-<a href="https://scorecard.dev/viewer/?uri=github.com/seerr-team/seerr"><img src="https://img.shields.io/ossf-scorecard/github.com/seerr-team/seerr?label=openssf" alt="OpenSSF Scorecard"></a>
-</p>
-<p align="center">
-<a href="https://discord.gg/seerr"><img src="https://img.shields.io/discord/783137440809746482" alt="Discord"></a>
-<a href="https://hub.docker.com/r/seerr/seerr"><img src="https://img.shields.io/docker/pulls/seerr/seerr" alt="Docker pulls"></a>
-<a href="https://translate.seerr.dev/engage/seerr/"><img src="https://translate.seerr.dev/widget/seerr/svg-badge.svg" alt="Translation status" /></a>
-<a href="https://github.com/seerr-team/seerr/blob/develop/LICENSE"><img src="https://img.shields.io/github/license/seerr-team/seerr" alt="GitHub"></a>
 
-**Seerr** is a free and open source software application for managing requests for your media library. It integrates with the media server of your choice: [Jellyfin](https://jellyfin.org), [Plex](https://plex.tv), and [Emby](https://emby.media/). In addition, it integrates with your existing services, such as **[Sonarr](https://sonarr.tv/)**, **[Radarr](https://radarr.video/)**.
+**MusicSeerr** is a free and open source fork of [Seerr](https://seerr.dev) dedicated to **music only**. It lets your users discover artists and albums (powered by [MusicBrainz](https://musicbrainz.org)) and request them for your media library. It integrates with the media server of your choice: [Jellyfin](https://jellyfin.org), [Plex](https://plex.tv), and [Emby](https://emby.media/), and downloads requested music through **[Lidarr](https://lidarr.audio/)**.
+
+This fork removes movies and TV shows entirely: media types are `artist` and `album`, metadata comes from MusicBrainz (MBID), cover art from the Cover Art Archive, and the automation service is Lidarr instead of Radarr/Sonarr.
 
 ## Current Features
 
 - Full Jellyfin/Emby/Plex integration including authentication with user import & management.
 - Support for **PostgreSQL** and **SQLite** databases.
-- Supports Movies, Shows and Mixed Libraries.
-- Ability to change email addresses for SMTP purposes.
-- Easy integration with your existing services. Currently, Seerr supports Sonarr and Radarr. More to come!
-- Jellyfin/Emby/Plex library scan, to keep track of the titles which are already available.
-- Customizable request system, which allows users to request individual seasons or movies in a friendly, easy-to-use interface.
-- Incredibly simple request management UI. Don't dig through the app to simply approve recent requests!
-- Granular permission system.
+- **Music-only media model**: artists and albums (MusicBrainz MBIDs).
+- Search and discovery (trending artists/albums via Last.fm charts if an API key is configured, new releases via MusicBrainz).
+- Jellyfin/Emby/Plex **music library scan**, matching albums/artists by their MusicBrainz IDs, to keep track of what is already available.
+- Customizable request system to request artists (whole discography or monitored albums) or individual albums.
+- **Lidarr** integration for automatic download of approved requests.
+- Easy request management UI. Don't dig through the app to simply approve recent requests!
+- Granular permission system with per-user music quotas.
 - Support for various notification agents.
-- Mobile-friendly design, for when you need to approve requests on the go!
-- Support for watchlisting & blocklisting media.
-
-With more features on the way! Check out our [issue tracker](/../../issues) to see the features which have already been requested.
+- Watchlisting & blocklisting music.
 
 ## Getting Started
 
-Check out our documentation for instructions on how to install and run Seerr:
+```bash
+pnpm install
+pnpm dev
+```
 
-https://docs.seerr.dev/getting-started/
+The app runs on http://localhost:5055. On first start, configure your media server (Jellyfin/Plex/Emby), enable at least one music library, and add a Lidarr server in Settings → Services.
 
-## Preview
+## Configuration
 
-<img src="./public/preview.jpg" alt="Seerr application preview" />
+- **MusicBrainz**: no API key needed (rate-limited to 1 req/s automatically).
+- **Last.fm** (optional): set an API key in `config/settings.json` under `lastfm.apiKey` to enable global trending charts in Discover.
+- **Lidarr**: add your Lidarr instance (API key, host) in Settings → Services.
 
-## Migrating from Overseerr/Jellyseerr to Seerr
+## API
 
-Read our [release announcement](https://docs.seerr.dev/blog/seerr-release) to learn what Seerr means for Jellyseerr and Overseerr users.
+The REST API is served under `/api/v1` (e.g. `/api/v1/search?query=...`, `/api/v1/artist/:mbid`, `/api/v1/album/:mbid`, `/api/v1/request`). The bundled OpenAPI spec (`seerr-api.yml`) still describes the upstream movie/TV API; request validation is disabled by default in this fork (`MUSICSEERR_ENABLE_OPENAPI_VALIDATOR=true` re-enables it).
 
-Please follow our [migration guide](https://docs.seerr.dev/migration-guide) for detailed instructions on migrating from Overseerr or Jellyseerr.
+## Credits
 
-## Support
+Forked from [seerr-team/seerr](https://github.com/seerr-team/seerr) (which continues the Overseerr/Jellyseerr projects). Music metadata: [MusicBrainz](https://musicbrainz.org) & [Cover Art Archive](https://coverartarchive.org). Charts: [Last.fm](https://www.last.fm/api). Automation: [Lidarr](https://lidarr.audio/).
 
-- Check out the [Seerr Documentation](https://docs.seerr.dev) before asking for help. Your question might already be in the docs!
-- You can get support on [Discord](https://discord.gg/seerr).
-- You can ask questions in the Help category of our [GitHub Discussions](/../../discussions).
-- Bug reports and feature requests can be submitted via [GitHub Issues](/../../issues).
+## License
 
-## API Documentation
-
-You can access the API documentation from your local Seerr install at http://localhost:5055/api-docs
-
-## Community
-
-You can ask questions, share ideas, and more in [GitHub Discussions](/../../discussions).
-
-If you would like to chat with other members of our growing community, [join the Seerr Discord server](https://discord.gg/seerr)!
-
-Our [Code of Conduct](./CODE_OF_CONDUCT.md) applies to all Seerr community channels.
-
-## Contributing
-
-You can help improve Seerr too! Check out our [Contribution Guide](./CONTRIBUTING.md) to get started.
-
-## Contributors ✨
-
-[![Contributors](https://opencollective.com/seerr/contributors.svg?width=890)](https://opencollective.com/seerr/#backers)
-
-[![Become a Backer](https://opencollective.com/seerr/backers.svg)](https://opencollective.com/seerr/#backers)
-[![Become a Sponsor](https://opencollective.com/seerr/sponsors.svg)](https://opencollective.com/seerr/#sponsors)
+[MIT](LICENSE)

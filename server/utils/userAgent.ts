@@ -2,7 +2,9 @@ import { getAppVersion } from '@server/utils/appVersion';
 import type { InternalAxiosRequestConfig } from 'axios';
 import axios from 'axios';
 
-const USER_AGENT = `Seerr/${getAppVersion()}`;
+// NOTE: do not use "Seerr/<version>" here — the MusicBrainz gateway drops
+// connections whose User-Agent starts with "Seerr/".
+const USER_AGENT = `MusicReq/${getAppVersion()}`;
 
 export const getUserAgent = (): string => {
   return USER_AGENT;

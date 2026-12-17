@@ -12,7 +12,7 @@ import { useIntl } from 'react-intl';
 
 const messages = defineMessages('components.Discover.DiscoverWatchlist', {
   discoverwatchlist: 'Your Watchlist',
-  watchlist: 'Plex Watchlist',
+  watchlist: 'Watchlist',
 });
 
 const DiscoverWatchlist = () => {
@@ -31,7 +31,6 @@ const DiscoverWatchlist = () => {
     titles,
     fetchMore,
     error,
-    mutate,
   } = useDiscover<WatchlistItem>(
     `/api/v1/${
       router.pathname.startsWith('/profile')
@@ -78,7 +77,6 @@ const DiscoverWatchlist = () => {
         }
         isReachingEnd={isReachingEnd}
         onScrollBottom={fetchMore}
-        mutateParent={mutate}
       />
     </>
   );

@@ -66,12 +66,7 @@ authRoutes.get('/me', isAuthenticated(), async (req, res) => {
     ...user.toJSON(),
     settings: user.settings && {
       locale: user.settings.locale,
-      discoverRegion: user.settings.discoverRegion,
-      streamingRegion: user.settings.streamingRegion,
-      originalLanguage: user.settings.originalLanguage,
       notificationTypes: user.settings.notificationTypes,
-      watchlistSyncMovies: user.settings.watchlistSyncMovies,
-      watchlistSyncTv: user.settings.watchlistSyncTv,
     },
   });
 });

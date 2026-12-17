@@ -1,18 +1,12 @@
 import Modal from '@app/components/Common/Modal';
-import LanguageSelector from '@app/components/LanguageSelector';
-import {
-  GenreSelector,
-  KeywordSelector,
-  UserSelector,
-} from '@app/components/Selector';
+import { GenreSelector, UserSelector } from '@app/components/Selector';
 import type { DVRTestResponse } from '@app/components/Settings/SettingsServices';
-import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { Transition } from '@headlessui/react';
 import type OverrideRule from '@server/entity/OverrideRule';
-import type { RadarrSettings, SonarrSettings } from '@server/lib/settings';
+import type { LidarrSettings } from '@server/lib/settings';
 import axios from 'axios';
 import { Field, Formik } from 'formik';
 import { useCallback, useEffect, useState } from 'react';
@@ -34,8 +28,6 @@ const messages = defineMessages('components.Settings.OverrideRuleModal', {
     'Specifies which settings will be changed when the above conditions are met.',
   users: 'Users',
   genres: 'Genres',
-  languages: 'Languages',
-  keywords: 'Keywords',
   rootfolder: 'Root Folder',
   selectRootFolder: 'Select root folder',
   qualityprofile: 'Quality Profile',
@@ -55,19 +47,16 @@ type OptionType = {
 interface OverrideRuleModalProps {
   rule: OverrideRule | null;
   onClose: () => void;
-  radarrServices: RadarrSettings[];
-  sonarrServices: SonarrSettings[];
+  lidarrServices: LidarrSettings[];
 }
 
 const OverrideRuleModal = ({
   onClose,
   rule,
-  radarrServices,
-  sonarrServices,
+  lidarrServices,
 }: OverrideRuleModalProps) => {
   const intl = useIntl();
   const { addToast } = useToasts();
-  const { currentSettings } = useSettings();
   const [isValidated, setIsValidated] = useState(rule ? true : false);
   const [isTesting, setIsTesting] = useState(false);
   const [testResponse, setTestResponse] = useState<DVRTestResponse>({
@@ -91,7 +80,7 @@ const OverrideRuleModal = ({
         baseUrl?: string;
         useSsl?: boolean;
       },
-      type: 'radarr' | 'sonarr'
+      type: 'lidarr'
     ) => {
       setIsTesting(true);
       try {
@@ -118,22 +107,11 @@ const OverrideRuleModal = ({
   );
 
   useEffect(() => {
-    const radarrMatch = radarrServices.find(
-      (s) => s.id === rule?.radarrServiceId
+    const lidarrMatch = lidarrServices.find(
+      (s) => s.id === rule?.lidarrServiceId
     );
-    if (radarrMatch) getServiceInfos(radarrMatch, 'radarr');
-
-    const sonarrMatch = sonarrServices.find(
-      (s) => s.id === rule?.sonarrServiceId
-    );
-    if (sonarrMatch) getServiceInfos(sonarrMatch, 'sonarr');
-  }, [
-    getServiceInfos,
-    radarrServices,
-    rule?.radarrServiceId,
-    rule?.sonarrServiceId,
-    sonarrServices,
-  ]);
+    if (lidarrMatch) getServiceInfos(lidarrMatch, 'lidarr');
+  }, [getServiceInfos, lidarrServices, rule?.lidarrServiceId]);
 
   return (
     <Transition
@@ -149,12 +127,9 @@ const OverrideRuleModal = ({
     >
       <Formik
         initialValues={{
-          radarrServiceId: rule?.radarrServiceId,
-          sonarrServiceId: rule?.sonarrServiceId,
+          lidarrServiceId: rule?.lidarrServiceId,
           users: rule?.users,
           genre: rule?.genre,
-          language: rule?.language,
-          keywords: rule?.keywords,
           profileId: rule?.profileId,
           rootFolder: rule?.rootFolder,
           tags: rule?.tags,
@@ -164,13 +139,10 @@ const OverrideRuleModal = ({
             const submission = {
               users: values.users || null,
               genre: values.genre || null,
-              language: values.language || null,
-              keywords: values.keywords || null,
               profileId: Number(values.profileId) || null,
               rootFolder: values.rootFolder || null,
               tags: values.tags || null,
-              radarrServiceId: values.radarrServiceId,
-              sonarrServiceId: values.sonarrServiceId,
+              lidarrServiceId: values.lidarrServiceId,
             };
             if (!rule) {
               await axios.post('/api/v1/overrideRule', submission);
@@ -214,10 +186,7 @@ const OverrideRuleModal = ({
               okDisabled={
                 isSubmitting ||
                 !isValid ||
-                (!values.users &&
-                  !values.genre &&
-                  !values.language &&
-                  !values.keywords) ||
+                (!values.users && !values.genre) ||
                 (!values.rootFolder && !values.profileId && !values.tags)
               }
               onOk={() => handleSubmit()}
@@ -244,33 +213,22 @@ const OverrideRuleModal = ({
                         id="service"
                         name="service"
                         defaultValue={
-                          values.radarrServiceId !== null
-                            ? `radarr-${values.radarrServiceId}`
-                            : `sonarr-${values.sonarrServiceId}`
+                          values.lidarrServiceId != null
+                            ? `lidarr-${values.lidarrServiceId}`
+                            : ''
                         }
                         onChange={(e) => {
                           const id = Number(e.target.value.split('-')[1]);
-                          if (e.target.value.startsWith('radarr-')) {
-                            setFieldValue('radarrServiceId', id);
-                            setFieldValue('sonarrServiceId', null);
-                            const match = radarrServices.find(
+                          if (e.target.value.startsWith('lidarr-')) {
+                            setFieldValue('lidarrServiceId', id);
+                            const match = lidarrServices.find(
                               (s) => s.id === id
                             );
                             if (match) {
-                              getServiceInfos(match, 'radarr');
-                            }
-                          } else if (e.target.value.startsWith('sonarr-')) {
-                            setFieldValue('radarrServiceId', null);
-                            setFieldValue('sonarrServiceId', id);
-                            const match = sonarrServices.find(
-                              (s) => s.id === id
-                            );
-                            if (match) {
-                              getServiceInfos(match, 'sonarr');
+                              getServiceInfos(match, 'lidarr');
                             }
                           } else {
-                            setFieldValue('radarrServiceId', null);
-                            setFieldValue('sonarrServiceId', null);
+                            setFieldValue('lidarrServiceId', null);
                             setIsValidated(false);
                           }
                         }}
@@ -278,20 +236,12 @@ const OverrideRuleModal = ({
                         <option value="">
                           {intl.formatMessage(messages.selectService)}
                         </option>
-                        {radarrServices.map((radarr) => (
+                        {lidarrServices.map((lidarr) => (
                           <option
-                            key={`radarr-${radarr.id}`}
-                            value={`radarr-${radarr.id}`}
+                            key={`lidarr-${lidarr.id}`}
+                            value={`lidarr-${lidarr.id}`}
                           >
-                            {radarr.name}
-                          </option>
-                        ))}
-                        {sonarrServices.map((sonarr) => (
-                          <option
-                            key={`sonarr-${sonarr.id}`}
-                            value={`sonarr-${sonarr.id}`}
-                          >
-                            {sonarr.name}
+                            {lidarr.name}
                           </option>
                         ))}
                       </select>
@@ -341,13 +291,6 @@ const OverrideRuleModal = ({
                   <div className="form-input-area">
                     <div className="form-input-field">
                       <GenreSelector
-                        type={
-                          values.radarrServiceId != null
-                            ? 'movie'
-                            : values.sonarrServiceId != null
-                              ? 'tv'
-                              : 'tv'
-                        }
                         defaultValue={values.genre}
                         isMulti
                         isDisabled={!isValidated || isTesting}
@@ -363,53 +306,6 @@ const OverrideRuleModal = ({
                       touched.genre &&
                       typeof errors.genre === 'string' && (
                         <div className="error">{errors.genre}</div>
-                      )}
-                  </div>
-                </div>
-                <div className="form-row">
-                  <label htmlFor="language" className="text-label">
-                    {intl.formatMessage(messages.languages)}
-                  </label>
-                  <div className="form-input-area">
-                    <div className="form-input-field">
-                      <LanguageSelector
-                        value={values.language}
-                        serverValue={currentSettings.originalLanguage}
-                        setFieldValue={(_key, value) => {
-                          setFieldValue('language', value);
-                        }}
-                        isDisabled={!isValidated || isTesting}
-                      />
-                    </div>
-                    {errors.language &&
-                      touched.language &&
-                      typeof errors.language === 'string' && (
-                        <div className="error">{errors.language}</div>
-                      )}
-                  </div>
-                </div>
-                <div className="form-row">
-                  <label htmlFor="keywords" className="text-label">
-                    {intl.formatMessage(messages.keywords)}
-                  </label>
-                  <div className="form-input-area">
-                    <div className="form-input-field">
-                      <KeywordSelector
-                        defaultValue={values.keywords}
-                        isMulti
-                        isDisabled={!isValidated || isTesting}
-                        onChange={(value) => {
-                          setFieldValue(
-                            'keywords',
-                            value?.map((v) => v.value).join(',')
-                          );
-                        }}
-                      />
-                    </div>
-                    {errors.keywords &&
-                      touched.keywords &&
-                      typeof errors.keywords === 'string' && (
-                        <div className="error">{errors.keywords}</div>
                       )}
                   </div>
                 </div>

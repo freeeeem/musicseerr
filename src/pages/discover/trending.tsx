@@ -1,8 +1,14 @@
-import Trending from '@app/components/Discover/Trending';
-import type { NextPage } from 'next';
+import type { GetServerSideProps, NextPage } from 'next';
 
-const TrendingPage: NextPage = () => {
-  return <Trending />;
+const TrendingPage: NextPage = () => null;
+
+export const getServerSideProps: GetServerSideProps = async () => {
+  return {
+    redirect: {
+      destination: '/discover',
+      permanent: false,
+    },
+  };
 };
 
 export default TrendingPage;

@@ -1,5 +1,5 @@
 {
-  "name": "seerr",
+  "name": "musicseerr",
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@10.24.0",
@@ -176,8 +176,7 @@
     "typescript-eslint": "^8.58.2"
   },
   "engines": {
-    "node": "^22.19.0 || ^24.22.1",
-    "pnpm": "^10.0.0"
+    "node": ">=22.19.0"
   },
   "config": {
     "commitizen": {

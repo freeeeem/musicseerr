@@ -34,7 +34,7 @@ const messages: { [messageName: string]: MessageDescriptor } = defineMessages(
     jobsandcache: 'Jobs & Cache',
     jobs: 'Jobs',
     jobsDescription:
-      'Seerr performs certain maintenance tasks as regularly-scheduled jobs, but they can also be manually triggered below. Manually running a job will not alter its schedule.',
+      'MusicSeerr performs certain maintenance tasks as regularly-scheduled jobs, but they can also be manually triggered below. Manually running a job will not alter its schedule.',
     jobname: 'Job Name',
     jobtype: 'Type',
     nextexecution: 'Next Execution',
@@ -46,7 +46,7 @@ const messages: { [messageName: string]: MessageDescriptor } = defineMessages(
     command: 'Command',
     cache: 'Cache',
     cacheDescription:
-      'Seerr caches requests to external API endpoints to optimize performance and avoid making unnecessary API calls.',
+      'MusicSeerr caches requests to external API endpoints to optimize performance and avoid making unnecessary API calls.',
     cacheflushed: '{cachename} cache flushed.',
     cachename: 'Cache Name',
     cachehits: 'Hits',
@@ -57,7 +57,7 @@ const messages: { [messageName: string]: MessageDescriptor } = defineMessages(
     flushcache: 'Flush Cache',
     dnsCache: 'DNS Cache',
     dnsCacheDescription:
-      'Seerr caches DNS lookups to optimize performance and avoid making unnecessary API calls.',
+      'MusicSeerr caches DNS lookups to optimize performance and avoid making unnecessary API calls.',
     dnscacheflushed: '{hostname} dns cache flushed.',
     dnscachename: 'Hostname',
     dnscacheactiveaddress: 'Active Address',
@@ -83,8 +83,7 @@ const messages: { [messageName: string]: MessageDescriptor } = defineMessages(
     'jellyfin-full-scan': 'Jellyfin Full Library Scan',
     'jellyfin-recently-added-scan': 'Jellyfin Recently Added Scan',
     'availability-sync': 'Media Availability Sync',
-    'radarr-scan': 'Radarr Scan',
-    'sonarr-scan': 'Sonarr Scan',
+    'lidarr-scan': 'Lidarr Scan',
     'download-sync': 'Download Sync',
     'download-sync-reset': 'Download Sync Reset',
     'image-cache-cleanup': 'Image Cache Cleanup',
@@ -104,7 +103,7 @@ const messages: { [messageName: string]: MessageDescriptor } = defineMessages(
       'Every {jobScheduleSeconds, plural, one {second} other {{jobScheduleSeconds} seconds}}',
     imagecache: 'Image Cache',
     imagecacheDescription:
-      'When enabled in settings, Seerr will proxy and cache images from pre-configured external sources. Cached images are saved into your config folder. You can find the files in <code>{appDataPath}/cache/images</code>.',
+      'When enabled in settings, MusicSeerr will proxy and cache images from pre-configured external sources. Cached images are saved into your config folder. You can find the files in <code>{appDataPath}/cache/images</code>.',
     imagecachecount: 'Images Cached',
     imagecachesize: 'Total Cache Size',
     usersavatars: "Users' Avatars",
@@ -747,12 +746,14 @@ const SettingsJobs = () => {
           </thead>
           <Table.TBody>
             <tr>
-              <Table.TD>The Movie Database (tmdb)</Table.TD>
+              <Table.TD>MusicBrainz (cover art / artist images)</Table.TD>
               <Table.TD>
-                {intl.formatNumber(cacheData?.imageCache.tmdb.imageCount ?? 0)}
+                {intl.formatNumber(
+                  cacheData?.imageCache.musicbrainz.imageCount ?? 0
+                )}
               </Table.TD>
               <Table.TD>
-                {formatBytes(cacheData?.imageCache.tmdb.size ?? 0)}
+                {formatBytes(cacheData?.imageCache.musicbrainz.size ?? 0)}
               </Table.TD>
             </tr>
             <tr>

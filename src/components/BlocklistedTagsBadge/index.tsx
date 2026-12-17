@@ -3,9 +3,6 @@ import Tooltip from '@app/components/Common/Tooltip';
 import defineMessages from '@app/utils/defineMessages';
 import { TagIcon } from '@heroicons/react/20/solid';
 import type { BlocklistItem } from '@server/interfaces/api/blocklistInterfaces';
-import type { Keyword } from '@server/models/common';
-import axios from 'axios';
-import { useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
 
 const messages = defineMessages('components.Settings', {
@@ -16,34 +13,24 @@ interface BlocklistedTagsBadgeProps {
   data: BlocklistItem;
 }
 
+/**
+ * Shows the music tags (genre/tag names) that caused this item to be
+ * blocklisted. `blocklistedTags` is stored as a comma-separated list of
+ * tag names, optionally wrapped in brackets.
+ */
 const BlocklistedTagsBadge = ({ data }: BlocklistedTagsBadgeProps) => {
-  const [tagNamesBlocklistedFor, setTagNamesBlocklistedFor] =
-    useState<string>('Loading...');
   const intl = useIntl();
 
-  useEffect(() => {
-    if (!data.blocklistedTags) {
-      return;
-    }
-
-    const keywordIds = data.blocklistedTags.slice(1, -1).split(',');
-    Promise.all(
-      keywordIds.map(async (keywordId) => {
-        const { data } = await axios.get<Keyword | null>(
-          `/api/v1/keyword/${keywordId}`
-        );
-        return data?.name || `[Invalid: ${keywordId}]`;
-      })
-    ).then((keywords) => {
-      setTagNamesBlocklistedFor(keywords.join(', '));
-    });
-  }, [data.blocklistedTags]);
+  const tagNames = (data.blocklistedTags ?? '')
+    .replace(/^\[/, '')
+    .replace(/\]$/, '')
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter(Boolean)
+    .join(', ');
 
   return (
-    <Tooltip
-      content={tagNamesBlocklistedFor}
-      tooltipConfig={{ followCursor: false }}
-    >
+    <Tooltip content={tagNames} tooltipConfig={{ followCursor: false }}>
       <Badge
         badgeType="dark"
         className="items-center border border-red-500 !text-red-400"

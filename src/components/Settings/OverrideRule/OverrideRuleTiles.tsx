@@ -2,20 +2,12 @@ import type { DVRTestResponse } from '@app/components/Settings/SettingsServices'
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { PencilIcon, TrashIcon } from '@heroicons/react/24/solid';
-import type { TmdbGenre } from '@server/api/themoviedb/interfaces';
 import type OverrideRule from '@server/entity/OverrideRule';
 import type { User } from '@server/entity/User';
-import type {
-  DVRSettings,
-  Language,
-  RadarrSettings,
-  SonarrSettings,
-} from '@server/lib/settings';
-import type { Keyword } from '@server/models/common';
+import type { LidarrSettings } from '@server/lib/settings';
 import axios from 'axios';
 import { useCallback, useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
-import useSWR from 'swr';
 
 const messages = defineMessages('components.Settings.OverrideRuleTile', {
   qualityprofile: 'Quality Profile',
@@ -23,8 +15,6 @@ const messages = defineMessages('components.Settings.OverrideRuleTile', {
   tags: 'Tags',
   users: 'Users',
   genre: 'Genre',
-  language: 'Language',
-  keywords: 'Keywords',
   conditions: 'Conditions',
   settings: 'Settings',
 });
@@ -39,38 +29,28 @@ interface OverrideRuleTilesProps {
     rule: OverrideRule | null;
   }) => void;
   revalidate: () => void;
-  radarrServices: RadarrSettings[];
-  sonarrServices: SonarrSettings[];
+  lidarrServices: LidarrSettings[];
 }
 
 const OverrideRuleTiles = ({
   rules,
   setOverrideRuleModal,
   revalidate,
-  radarrServices,
-  sonarrServices,
+  lidarrServices,
 }: OverrideRuleTilesProps) => {
   const intl = useIntl();
   const [users, setUsers] = useState<User[] | null>(null);
-  const [keywords, setKeywords] = useState<Keyword[] | null>(null);
-  const { data: languages } = useSWR<Language[]>('/api/v1/languages');
-  const { data: genres } = useSWR<TmdbGenre[]>('/api/v1/genres/movie');
   const [testResponses, setTestResponses] = useState<
-    (DVRTestResponse & { type: string; id: number })[]
+    (DVRTestResponse & { id: number })[]
   >([]);
 
   const getServiceInfos = useCallback(async () => {
-    const results: (DVRTestResponse & { type: string; id: number })[] = [];
-    const services: DVRSettings[] = [...radarrServices, ...sonarrServices];
-    for (const service of services) {
+    const results: (DVRTestResponse & { id: number })[] = [];
+    for (const service of lidarrServices) {
       const { hostname, port, apiKey, baseUrl, useSsl = false } = service;
       try {
         const response = await axios.post<DVRTestResponse>(
-          `/api/v1/settings/${
-            radarrServices.includes(service as RadarrSettings)
-              ? 'radarr'
-              : 'sonarr'
-          }/test`,
+          '/api/v1/settings/lidarr/test',
           {
             hostname,
             apiKey,
@@ -80,17 +60,11 @@ const OverrideRuleTiles = ({
           }
         );
         results.push({
-          type: radarrServices.includes(service as RadarrSettings)
-            ? 'radarr'
-            : 'sonarr',
           id: service.id,
           ...response.data,
         });
       } catch {
         results.push({
-          type: radarrServices.includes(service as RadarrSettings)
-            ? 'radarr'
-            : 'sonarr',
           id: service.id,
           profiles: [],
           rootFolders: [],
@@ -99,7 +73,7 @@ const OverrideRuleTiles = ({
       }
     }
     setTestResponses(results);
-  }, [radarrServices, sonarrServices]);
+  }, [lidarrServices]);
 
   useEffect(() => {
     getServiceInfos();
@@ -107,22 +81,6 @@ const OverrideRuleTiles = ({
 
   useEffect(() => {
     (async () => {
-      const keywords = await Promise.all(
-        rules
-          .map((rule) => rule.keywords?.split(','))
-          .flat()
-          .filter((keywordId) => keywordId)
-          .map(async (keywordId) => {
-            const response = await axios.get<Keyword | null>(
-              `/api/v1/keyword/${keywordId}`
-            );
-            return response.data;
-          })
-      );
-      const validKeywords: Keyword[] = keywords.filter(
-        (keyword): keyword is Keyword => keyword !== null
-      );
-      setKeywords(validKeywords);
       const allUsersFromRules = rules
         .map((rule) => rule.users)
         .filter((users) => users)
@@ -171,55 +129,9 @@ const OverrideRuleTiles = ({
                     {intl.formatMessage(messages.genre)}
                   </span>
                   <div className="inline-flex gap-2">
-                    {rule.genre.split(',').map((genreId) => (
-                      <span>
-                        {genres?.find((g) => g.id === Number(genreId))?.name}
-                      </span>
+                    {rule.genre.split(',').map((genreName) => (
+                      <span key={genreName}>{genreName}</span>
                     ))}
-                  </div>
-                </p>
-              )}
-              {rule.language && (
-                <p className="truncate text-sm leading-5 text-gray-300">
-                  <span className="mr-2 font-bold">
-                    {intl.formatMessage(messages.language)}
-                  </span>
-                  <div className="inline-flex gap-2">
-                    {rule.language
-                      .split('|')
-                      .filter((languageId) => languageId !== 'server')
-                      .map((languageId) => {
-                        const language = languages?.find(
-                          (language) => language.iso_639_1 === languageId
-                        );
-                        if (!language) return null;
-                        const languageName =
-                          intl.formatDisplayName(language.iso_639_1, {
-                            type: 'language',
-                            fallback: 'none',
-                          }) ?? language.english_name;
-                        return <span>{languageName}</span>;
-                      })}
-                  </div>
-                </p>
-              )}
-              {rule.keywords && (
-                <p className="truncate text-sm leading-5 text-gray-300">
-                  <span className="mr-2 font-bold">
-                    {intl.formatMessage(messages.keywords)}
-                  </span>
-                  <div className="inline-flex gap-2">
-                    {rule.keywords.split(',').map((keywordId) => {
-                      return (
-                        <span>
-                          {
-                            keywords?.find(
-                              (keyword) => keyword.id === Number(keywordId)
-                            )?.name
-                          }
-                        </span>
-                      );
-                    })}
                   </div>
                 </p>
               )}
@@ -232,12 +144,7 @@ const OverrideRuleTiles = ({
                     {intl.formatMessage(messages.qualityprofile)}
                   </span>
                   {testResponses
-                    .find(
-                      (r) =>
-                        (r.id === rule.radarrServiceId &&
-                          r.type === 'radarr') ||
-                        (r.id === rule.sonarrServiceId && r.type === 'sonarr')
-                    )
+                    .find((r) => r.id === rule.lidarrServiceId)
                     ?.profiles.find((profile) => rule.profileId === profile.id)
                     ?.name || rule.profileId}
                 </p>
@@ -259,13 +166,7 @@ const OverrideRuleTiles = ({
                     {rule.tags.split(',').map((tag) => (
                       <span>
                         {testResponses
-                          .find(
-                            (r) =>
-                              (r.id === rule.radarrServiceId &&
-                                r.type === 'radarr') ||
-                              (r.id === rule.sonarrServiceId &&
-                                r.type === 'sonarr')
-                          )
+                          .find((r) => r.id === rule.lidarrServiceId)
                           ?.tags?.find((t) => t.id === Number(tag))?.label ||
                           tag}
                       </span>

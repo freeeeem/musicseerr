@@ -3,16 +3,17 @@ import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { Transition } from '@headlessui/react';
 
-import type { Collection } from '@server/models/Collection';
-import type { MovieDetails } from '@server/models/Movie';
-import type { TvDetails } from '@server/models/Tv';
+import type { MediaType } from '@server/constants/media';
+import type { AlbumDetails } from '@server/models/Album';
+import type { ArtistDetails } from '@server/models/Artist';
 import axios from 'axios';
 import { useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
 
 interface BlocklistModalProps {
-  tmdbId: number;
-  type: 'movie' | 'tv' | 'collection';
+  /** MusicBrainz MBID of the artist or release group (album). */
+  mbid: string;
+  type: MediaType;
   show: boolean;
   onComplete?: () => void;
   onCancel?: () => void;
@@ -23,25 +24,14 @@ const messages = defineMessages('component.BlocklistModal', {
   blocklisting: 'Blocklisting',
 });
 
-const isCollection = (
-  data: MovieDetails | TvDetails | Collection | null
-): data is Collection => {
-  return (
-    data !== null &&
-    data !== undefined &&
-    (data as Collection).parts !== undefined
-  );
-};
+type MusicDetails = ArtistDetails | AlbumDetails;
 
-const isMovie = (
-  movie: MovieDetails | TvDetails | Collection | null
-): movie is MovieDetails => {
-  if (!movie) return false;
-  return (movie as MovieDetails).title !== undefined;
+const isArtist = (data: MusicDetails | null): data is ArtistDetails => {
+  return data !== null && data.mediaType === 'artist';
 };
 
 const BlocklistModal = ({
-  tmdbId,
+  mbid,
   type,
   show,
   onComplete,
@@ -49,9 +39,7 @@ const BlocklistModal = ({
   isUpdating,
 }: BlocklistModalProps) => {
   const intl = useIntl();
-  const [data, setData] = useState<
-    TvDetails | MovieDetails | Collection | null
-  >(null);
+  const [data, setData] = useState<MusicDetails | null>(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -59,13 +47,16 @@ const BlocklistModal = ({
       if (!show) return;
       try {
         setError(null);
-        const response = await axios.get(`/api/v1/${type}/${tmdbId}`);
+        const response = await axios.get(`/api/v1/${type}/${mbid}`);
         setData(response.data);
       } catch (err) {
         setError(err);
       }
     })();
-  }, [show, tmdbId, type]);
+  }, [show, mbid, type]);
+
+  const title = isArtist(data) ? data.name : data?.title;
+  const backdrop = isArtist(data) ? data.image : data?.coverArt;
 
   return (
     <Transition
@@ -82,19 +73,11 @@ const BlocklistModal = ({
         loading={!data && !error}
         backgroundClickable
         title={`${intl.formatMessage(globalMessages.blocklist)} ${
-          type === 'collection'
-            ? intl.formatMessage(globalMessages.collection)
-            : isMovie(data)
-              ? intl.formatMessage(globalMessages.movie)
-              : intl.formatMessage(globalMessages.tvshow)
+          type === 'artist'
+            ? intl.formatMessage(globalMessages.artist)
+            : intl.formatMessage(globalMessages.album)
         }`}
-        subTitle={`${
-          isCollection(data)
-            ? data.name
-            : isMovie(data)
-              ? data.title
-              : data?.name
-        }`}
+        subTitle={title}
         onCancel={onCancel}
         onOk={onComplete}
         okText={
@@ -104,7 +87,7 @@ const BlocklistModal = ({
         }
         okButtonType="danger"
         okDisabled={isUpdating}
-        backdrop={`https://image.tmdb.org/t/p/w1920_and_h800_multi_faces/${data?.backdropPath}`}
+        backdrop={backdrop}
       />
     </Transition>
   );

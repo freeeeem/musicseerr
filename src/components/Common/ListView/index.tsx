@@ -1,21 +1,15 @@
-import PersonCard from '@app/components/PersonCard';
 import TitleCard from '@app/components/TitleCard';
-import TmdbTitleCard from '@app/components/TitleCard/TmdbTitleCard';
 import { Permission, useUser } from '@app/hooks/useUser';
 import useVerticalScroll from '@app/hooks/useVerticalScroll';
 import globalMessages from '@app/i18n/globalMessages';
+import type { MediaType } from '@server/constants/media';
 import { MediaStatus } from '@server/constants/media';
 import type { WatchlistItem } from '@server/interfaces/api/discoverInterfaces';
-import type {
-  CollectionResult,
-  MovieResult,
-  PersonResult,
-  TvResult,
-} from '@server/models/Search';
+import type { Results } from '@server/models/Search';
 import { useIntl } from 'react-intl';
 
 type ListViewProps = {
-  items?: (TvResult | MovieResult | PersonResult | CollectionResult)[];
+  items?: Results[];
   plexItems?: WatchlistItem[];
   isEmpty?: boolean;
   isLoading?: boolean;
@@ -52,12 +46,14 @@ const ListView = ({
       <ul className="cards-vertical">
         {plexItems?.map((title, index) => {
           return (
-            <li key={`${title.ratingKey}-${index}`}>
-              <TmdbTitleCard
-                id={title.tmdbId}
-                tmdbId={title.tmdbId}
-                type={title.mediaType}
-                isAddedToWatchlist={true}
+            <li key={`${title.mbid}-${index}`}>
+              <TitleCard
+                id={title.mbid}
+                image={undefined}
+                status={undefined}
+                title={title.title}
+                mediaType={title.mediaType as MediaType}
+                isAddedToWatchlist
                 canExpand
                 mutateParent={mutateParent}
               />
@@ -67,85 +63,41 @@ const ListView = ({
         {items
           ?.filter((title) => {
             if (!blocklistVisibility)
-              return (
-                (title as TvResult | MovieResult).mediaInfo?.status !==
-                MediaStatus.BLOCKLISTED
-              );
+              return title.mediaInfo?.status !== MediaStatus.BLOCKLISTED;
             return title;
           })
           .map((title, index) => {
-            let titleCard: React.ReactNode;
+            const isArtist = title.mediaType === 'artist';
 
-            switch (title.mediaType) {
-              case 'movie':
-                titleCard = (
-                  <TitleCard
-                    key={title.id}
-                    id={title.id}
-                    isAddedToWatchlist={
-                      title.mediaInfo?.watchlists?.length ?? 0
-                    }
-                    image={title.posterPath}
-                    status={title.mediaInfo?.status}
-                    summary={title.overview}
-                    title={title.title}
-                    userScore={title.voteAverage}
-                    year={title.releaseDate}
-                    mediaType={title.mediaType}
-                    inProgress={
-                      (title.mediaInfo?.downloadStatus ?? []).length > 0
-                    }
-                    canExpand
-                  />
-                );
-                break;
-              case 'tv':
-                titleCard = (
-                  <TitleCard
-                    key={title.id}
-                    id={title.id}
-                    isAddedToWatchlist={
-                      title.mediaInfo?.watchlists?.length ?? 0
-                    }
-                    image={title.posterPath}
-                    status={title.mediaInfo?.status}
-                    summary={title.overview}
-                    title={title.name}
-                    userScore={title.voteAverage}
-                    year={title.firstAirDate}
-                    mediaType={title.mediaType}
-                    inProgress={
-                      (title.mediaInfo?.downloadStatus ?? []).length > 0
-                    }
-                    canExpand
-                  />
-                );
-                break;
-              case 'collection':
-                titleCard = (
-                  <TitleCard
-                    id={title.id}
-                    image={title.posterPath}
-                    summary={title.overview}
-                    title={title.title}
-                    mediaType={title.mediaType}
-                    canExpand
-                  />
-                );
-                break;
-              case 'person':
-                titleCard = (
-                  <PersonCard
-                    personId={title.id}
-                    name={title.name}
-                    profilePath={title.profilePath}
-                    canExpand
-                  />
-                );
-                break;
-            }
-
-            return <li key={`${title.id}-${index}`}>{titleCard}</li>;
+            return (
+              <li key={`${title.mediaType}-${title.id}-${index}`}>
+                <TitleCard
+                  id={title.id}
+                  isAddedToWatchlist={
+                    (title.mediaInfo?.watchlists?.length ?? 0) > 0
+                  }
+                  image={isArtist ? title.image : title.coverArt}
+                  status={title.mediaInfo?.status}
+                  summary={
+                    isArtist
+                      ? [title.type, title.country, title.beginYear]
+                          .filter(Boolean)
+                          .join(' · ')
+                      : [title.artistName, title.releaseDate?.slice(0, 4)]
+                          .filter(Boolean)
+                          .join(' · ')
+                  }
+                  title={isArtist ? title.name : title.title}
+                  userScore={title.rating}
+                  year={isArtist ? title.beginYear : title.releaseDate}
+                  mediaType={title.mediaType as MediaType}
+                  inProgress={
+                    (title.mediaInfo?.downloadStatus ?? []).length > 0
+                  }
+                  canExpand
+                />
+              </li>
+            );
           })}
         {isLoading &&
           !isReachingEnd &&

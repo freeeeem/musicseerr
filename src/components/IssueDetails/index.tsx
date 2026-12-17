@@ -26,8 +26,8 @@ import { IssueStatus } from '@server/constants/issue';
 import { MediaType } from '@server/constants/media';
 import { MediaServerType, ServerType } from '@server/constants/server';
 import type Issue from '@server/entity/Issue';
-import type { MovieDetails } from '@server/models/Movie';
-import type { TvDetails } from '@server/models/Tv';
+import type { AlbumDetails } from '@server/models/Album';
+import type { ArtistDetails } from '@server/models/Artist';
 import axios from 'axios';
 import { Field, Form, Formik } from 'formik';
 import Link from 'next/link';
@@ -73,9 +73,10 @@ const messages = defineMessages('components.IssueDetails', {
   commentplaceholder: 'Add a comment…',
 });
 
-const isMovie = (movie: MovieDetails | TvDetails): movie is MovieDetails => {
-  return (movie as MovieDetails).title !== undefined;
-};
+type MusicDetails = ArtistDetails | AlbumDetails;
+
+const isArtist = (data: MusicDetails): data is ArtistDetails =>
+  data.mediaType === 'artist';
 
 const IssueDetails = () => {
   const { addToast } = useToasts();
@@ -86,17 +87,15 @@ const IssueDetails = () => {
   const { data: issueData, mutate: revalidateIssue } = useSWR<Issue>(
     `/api/v1/issue/${router.query.issueId}`
   );
-  const { data, error } = useSWR<MovieDetails | TvDetails>(
-    issueData?.media.tmdbId
-      ? `/api/v1/${issueData.media.mediaType}/${issueData.media.tmdbId}`
+  const { data, error } = useSWR<MusicDetails>(
+    issueData?.media.mbid
+      ? `/api/v1/${issueData.media.mediaType}/${issueData.media.mbid}`
       : null
   );
-
-  const { mediaUrl, mediaUrl4k } = useDeepLinks({
-    mediaUrl: data?.mediaInfo?.mediaUrl,
-    mediaUrl4k: data?.mediaInfo?.mediaUrl4k,
-    iOSPlexUrl: data?.mediaInfo?.iOSPlexUrl,
-    iOSPlexUrl4k: data?.mediaInfo?.iOSPlexUrl4k,
+  const { mediaUrl } = useDeepLinks({
+    mediaUrl: issueData?.media.mediaUrl,
+    iOSPlexUrl: issueData?.media.iOSPlexUrl,
+    iOSPlexUrl4k: issueData?.media.iOSPlexUrl4k,
   });
 
   const CommentSchema = Yup.object().shape({
@@ -175,8 +174,12 @@ const IssueDetails = () => {
     }
   };
 
-  const title = isMovie(data) ? data.title : data.name;
-  const releaseYear = isMovie(data) ? data.releaseDate : data.firstAirDate;
+  const title = data ? (isArtist(data) ? data.name : data.title) : '';
+  const releaseYear = data
+    ? isArtist(data)
+      ? data.beginYear
+      : data.releaseDate
+    : undefined;
 
   return (
     <div
@@ -206,12 +209,12 @@ const IssueDetails = () => {
           {intl.formatMessage(messages.deleteissueconfirm)}
         </Modal>
       </Transition>
-      {data.backdropPath && (
+      {data && (isArtist(data) ? data.image : data.coverArt) && (
         <div className="media-page-bg-image">
           <CachedImage
-            type="tmdb"
+            type="musicbrainz"
             alt=""
-            src={`https://image.tmdb.org/t/p/w1920_and_h800_multi_faces/${data.backdropPath}`}
+            src={isArtist(data) ? (data.image ?? '') : (data.coverArt ?? '')}
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             fill
             priority
@@ -228,11 +231,10 @@ const IssueDetails = () => {
       <div className="media-header">
         <div className="media-poster">
           <CachedImage
-            type="tmdb"
+            type="musicbrainz"
             src={
-              data.posterPath
-                ? `https://image.tmdb.org/t/p/w600_and_h900_bestv2${data.posterPath}`
-                : '/images/seerr_poster_not_found.png'
+              (isArtist(data) ? data.image : data.coverArt) ??
+              '/images/seerr_poster_not_found.png'
             }
             alt=""
             sizes="100vw"
@@ -258,8 +260,10 @@ const IssueDetails = () => {
           <h1>
             <Link
               href={`/${
-                issueData.media.mediaType === MediaType.MOVIE ? 'movie' : 'tv'
-              }/${data.id}`}
+                issueData.media.mediaType === MediaType.ARTIST
+                  ? 'artist'
+                  : 'album'
+              }/${issueData.media.mbid}`}
               className="hover:underline"
             >
               {title}
@@ -328,34 +332,6 @@ const IssueDetails = () => {
                   )}
                 </span>
               </div>
-              {issueData.media.mediaType === MediaType.TV && (
-                <>
-                  <div className="media-fact">
-                    <span>{intl.formatMessage(messages.problemseason)}</span>
-                    <span className="media-fact-value">
-                      {intl.formatMessage(
-                        issueData.problemSeason > 0
-                          ? messages.season
-                          : messages.allseasons,
-                        { seasonNumber: issueData.problemSeason }
-                      )}
-                    </span>
-                  </div>
-                  {issueData.problemSeason > 0 && (
-                    <div className="media-fact">
-                      <span>{intl.formatMessage(messages.problemepisode)}</span>
-                      <span className="media-fact-value">
-                        {intl.formatMessage(
-                          issueData.problemEpisode > 0
-                            ? messages.episode
-                            : messages.allepisodes,
-                          { episodeNumber: issueData.problemEpisode }
-                        )}
-                      </span>
-                    </div>
-                  )}
-                </>
-              )}
               <div className="media-fact">
                 <span>{intl.formatMessage(messages.lastupdated)}</span>
                 <span className="media-fact-value">
@@ -411,58 +387,7 @@ const IssueDetails = () => {
                     <ServerIcon />
                     <span>
                       {intl.formatMessage(messages.openinarr, {
-                        arr:
-                          issueData.media.mediaType === MediaType.MOVIE
-                            ? 'Radarr'
-                            : 'Sonarr',
-                      })}
-                    </span>
-                  </Button>
-                )}
-              {issueData?.media.mediaUrl4k && (
-                <Button
-                  as="a"
-                  href={mediaUrl4k}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full"
-                  buttonType="ghost"
-                >
-                  <PlayIcon />
-                  <span>
-                    {settings.currentSettings.mediaServerType ===
-                    MediaServerType.EMBY
-                      ? intl.formatMessage(messages.play4konplex, {
-                          mediaServerName: ServerType.EMBY,
-                        })
-                      : settings.currentSettings.mediaServerType ===
-                          MediaServerType.PLEX
-                        ? intl.formatMessage(messages.play4konplex, {
-                            mediaServerName: ServerType.PLEX,
-                          })
-                        : intl.formatMessage(messages.play4konplex, {
-                            mediaServerName: ServerType.JELLYFIN,
-                          })}
-                  </span>
-                </Button>
-              )}
-              {issueData?.media.serviceUrl4k &&
-                hasPermission(Permission.ADMIN) && (
-                  <Button
-                    as="a"
-                    href={issueData?.media.serviceUrl4k}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="w-full"
-                    buttonType="ghost"
-                  >
-                    <ServerIcon />
-                    <span>
-                      {intl.formatMessage(messages.openin4karr, {
-                        arr:
-                          issueData.media.mediaType === MediaType.MOVIE
-                            ? 'Radarr'
-                            : 'Sonarr',
+                        arr: 'Lidarr',
                       })}
                     </span>
                   </Button>
@@ -594,34 +519,6 @@ const IssueDetails = () => {
                 )}
               </span>
             </div>
-            {issueData.media.mediaType === MediaType.TV && (
-              <>
-                <div className="media-fact">
-                  <span>{intl.formatMessage(messages.problemseason)}</span>
-                  <span className="media-fact-value">
-                    {intl.formatMessage(
-                      issueData.problemSeason > 0
-                        ? messages.season
-                        : messages.allseasons,
-                      { seasonNumber: issueData.problemSeason }
-                    )}
-                  </span>
-                </div>
-                {issueData.problemSeason > 0 && (
-                  <div className="media-fact">
-                    <span>{intl.formatMessage(messages.problemepisode)}</span>
-                    <span className="media-fact-value">
-                      {intl.formatMessage(
-                        issueData.problemEpisode > 0
-                          ? messages.episode
-                          : messages.allepisodes,
-                        { episodeNumber: issueData.problemEpisode }
-                      )}
-                    </span>
-                  </div>
-                )}
-              </>
-            )}
             <div className="media-fact">
               <span>{intl.formatMessage(messages.lastupdated)}</span>
               <span className="media-fact-value">
@@ -676,62 +573,11 @@ const IssueDetails = () => {
                 <ServerIcon />
                 <span>
                   {intl.formatMessage(messages.openinarr, {
-                    arr:
-                      issueData.media.mediaType === MediaType.MOVIE
-                        ? 'Radarr'
-                        : 'Sonarr',
+                    arr: 'Lidarr',
                   })}
                 </span>
               </Button>
             )}
-            {issueData?.media.mediaUrl4k && (
-              <Button
-                as="a"
-                href={mediaUrl4k}
-                target="_blank"
-                rel="noreferrer"
-                className="w-full"
-                buttonType="ghost"
-              >
-                <PlayIcon />
-                <span>
-                  {settings.currentSettings.mediaServerType ===
-                  MediaServerType.EMBY
-                    ? intl.formatMessage(messages.play4konplex, {
-                        mediaServerName: ServerType.EMBY,
-                      })
-                    : settings.currentSettings.mediaServerType ===
-                        MediaServerType.PLEX
-                      ? intl.formatMessage(messages.play4konplex, {
-                          mediaServerName: ServerType.PLEX,
-                        })
-                      : intl.formatMessage(messages.play4konplex, {
-                          mediaServerName: ServerType.JELLYFIN,
-                        })}
-                </span>
-              </Button>
-            )}
-            {issueData?.media.serviceUrl4k &&
-              hasPermission(Permission.ADMIN) && (
-                <Button
-                  as="a"
-                  href={issueData?.media.serviceUrl4k}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full"
-                  buttonType="ghost"
-                >
-                  <ServerIcon />
-                  <span>
-                    {intl.formatMessage(messages.openin4karr, {
-                      arr:
-                        issueData.media.mediaType === MediaType.MOVIE
-                          ? 'Radarr'
-                          : 'Sonarr',
-                    })}
-                  </span>
-                </Button>
-              )}
           </div>
         </div>
       </div>

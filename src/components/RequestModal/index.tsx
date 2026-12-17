@@ -1,15 +1,14 @@
-import CollectionRequestModal from '@app/components/RequestModal/CollectionRequestModal';
-import MovieRequestModal from '@app/components/RequestModal/MovieRequestModal';
-import TvRequestModal from '@app/components/RequestModal/TvRequestModal';
+import MusicRequestModal from '@app/components/RequestModal/MusicRequestModal';
 import { Transition } from '@headlessui/react';
-import type { MediaStatus } from '@server/constants/media';
+import type { MediaStatus, MediaType } from '@server/constants/media';
 import type { MediaRequest } from '@server/entity/MediaRequest';
 import type { NonFunctionProperties } from '@server/interfaces/api/common';
 
 interface RequestModalProps {
   show: boolean;
-  type: 'movie' | 'tv' | 'collection';
-  tmdbId: number;
+  type: MediaType;
+  /** MusicBrainz MBID of the artist or release group (album). */
+  mbid: string;
   is4k?: boolean;
   editRequest?: NonFunctionProperties<MediaRequest>;
   onComplete?: (newStatus: MediaStatus) => void;
@@ -20,7 +19,7 @@ interface RequestModalProps {
 const RequestModal = ({
   type,
   show,
-  tmdbId,
+  mbid,
   is4k,
   editRequest,
   onComplete,
@@ -38,33 +37,15 @@ const RequestModal = ({
       leaveTo="opacity-0"
       show={show}
     >
-      {type === 'movie' ? (
-        <MovieRequestModal
-          onComplete={onComplete}
-          onCancel={onCancel}
-          tmdbId={tmdbId}
-          onUpdating={onUpdating}
-          is4k={is4k}
-          editRequest={editRequest}
-        />
-      ) : type === 'tv' ? (
-        <TvRequestModal
-          onComplete={onComplete}
-          onCancel={onCancel}
-          tmdbId={tmdbId}
-          onUpdating={onUpdating}
-          is4k={is4k}
-          editRequest={editRequest}
-        />
-      ) : (
-        <CollectionRequestModal
-          onComplete={onComplete}
-          onCancel={onCancel}
-          tmdbId={tmdbId}
-          onUpdating={onUpdating}
-          is4k={is4k}
-        />
-      )}
+      <MusicRequestModal
+        onComplete={onComplete}
+        onCancel={onCancel}
+        mbid={mbid}
+        type={type}
+        onUpdating={onUpdating}
+        is4k={is4k}
+        editRequest={editRequest}
+      />
     </Transition>
   );
 };

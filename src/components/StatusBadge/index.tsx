@@ -6,7 +6,7 @@ import useSettings from '@app/hooks/useSettings';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { MediaStatus } from '@server/constants/media';
+import { MediaStatus, MediaType } from '@server/constants/media';
 import { MediaServerType, ServerType } from '@server/constants/server';
 import type { DownloadingItem } from '@server/lib/downloadtracker';
 import { useIntl } from 'react-intl';
@@ -15,10 +15,8 @@ const messages = defineMessages('components.StatusBadge', {
   status: '{status}',
   status4k: '4K {status}',
   playonplex: 'Play on {mediaServerName}',
-  openinarr: 'Open in {arr}',
+  openinlidarr: 'Open in Lidarr',
   managemedia: 'Manage {mediaType}',
-  seasonnumber: 'S{seasonNumber}',
-  seasonepisodenumber: 'S{seasonNumber}E{episodeNumber}',
 });
 
 interface StatusBadgeProps {
@@ -28,8 +26,8 @@ interface StatusBadgeProps {
   inProgress?: boolean;
   plexUrl?: string;
   serviceUrl?: string;
-  tmdbId?: number;
-  mediaType?: 'movie' | 'tv';
+  mbid?: string;
+  mediaType?: MediaType;
   title?: string | string[];
   statusLabelOverride?: string;
 }
@@ -41,7 +39,7 @@ const StatusBadge = ({
   inProgress = false,
   plexUrl,
   serviceUrl,
-  tmdbId,
+  mbid,
   mediaType,
   title,
   statusLabelOverride,
@@ -60,28 +58,7 @@ const StatusBadge = ({
   if (
     mediaType &&
     plexUrl &&
-    hasPermission(
-      is4k
-        ? [
-            Permission.REQUEST_4K,
-            mediaType === 'movie'
-              ? Permission.REQUEST_4K_MOVIE
-              : Permission.REQUEST_4K_TV,
-          ]
-        : [
-            Permission.REQUEST,
-            mediaType === 'movie'
-              ? Permission.REQUEST_MOVIE
-              : Permission.REQUEST_TV,
-          ],
-      {
-        type: 'or',
-      }
-    ) &&
-    (!is4k ||
-      (mediaType === 'movie'
-        ? settings.currentSettings.movie4kEnabled
-        : settings.currentSettings.series4kEnabled))
+    hasPermission(Permission.REQUEST, { type: 'or' })
   ) {
     mediaLink = plexUrl;
     mediaLinkDescription = intl.formatMessage(messages.playonplex, {
@@ -93,44 +70,37 @@ const StatusBadge = ({
             : ServerType.JELLYFIN,
     });
   } else if (hasPermission(Permission.MANAGE_REQUESTS)) {
-    if (mediaType && tmdbId) {
-      mediaLink = `/${mediaType}/${tmdbId}?manage=1`;
+    if (mediaType && mbid) {
+      mediaLink = `/${mediaType}/${mbid}?manage=1`;
       mediaLinkDescription = intl.formatMessage(messages.managemedia, {
         mediaType: intl.formatMessage(
-          mediaType === 'movie' ? globalMessages.movie : globalMessages.tvshow
+          mediaType === MediaType.ARTIST
+            ? globalMessages.artist
+            : globalMessages.album
         ),
       });
     } else if (hasPermission(Permission.ADMIN) && serviceUrl) {
       mediaLink = serviceUrl;
-      mediaLinkDescription = intl.formatMessage(messages.openinarr, {
-        arr: mediaType === 'movie' ? 'Radarr' : 'Sonarr',
-      });
+      mediaLinkDescription = intl.formatMessage(messages.openinlidarr);
     }
   }
 
   const tooltipContent =
-    mediaType === 'tv' &&
-    downloadItem.length > 1 &&
-    downloadItem.every(
-      (item) =>
-        item.downloadId && item.downloadId === downloadItem[0].downloadId
-    ) ? (
+    downloadItem.length === 1 ? (
       <DownloadBlock
         downloadItem={downloadItem[0]}
         title={Array.isArray(title) ? title[0] : title}
-        is4k={is4k}
       />
     ) : (
       <ul>
-        {downloadItem.map((status, index) => (
+        {downloadItem.map((item, index) => (
           <li
-            key={`dl-status-${status.externalId}-${index}`}
+            key={`dl-status-${item.externalId}-${index}`}
             className="border-b border-gray-700 last:border-b-0"
           >
             <DownloadBlock
-              downloadItem={status}
+              downloadItem={item}
               title={Array.isArray(title) ? title[index] : title}
-              is4k={is4k}
             />
           </li>
         ))}
@@ -154,201 +124,68 @@ const StatusBadge = ({
     />
   );
 
+  const statusLabel = (badgeType: 'success' | 'primary' | 'danger') => {
+    const msg = is4k ? messages.status4k : messages.status;
+    if (badgeType === 'success') {
+      return intl.formatMessage(msg, {
+        status: inProgress
+          ? intl.formatMessage(globalMessages.processing)
+          : status === MediaStatus.PARTIALLY_AVAILABLE
+            ? intl.formatMessage(globalMessages.partiallyavailable)
+            : intl.formatMessage(globalMessages.available),
+      });
+    }
+    if (badgeType === 'primary') {
+      return intl.formatMessage(msg, {
+        status: inProgress
+          ? intl.formatMessage(globalMessages.processing)
+          : intl.formatMessage(globalMessages.requested),
+      });
+    }
+    return intl.formatMessage(msg, {
+      status: inProgress
+        ? intl.formatMessage(globalMessages.processing)
+        : intl.formatMessage(globalMessages.deleted),
+    });
+  };
+
+  const progressBadge = (badgeType: 'success' | 'primary' | 'danger') => (
+    <Tooltip
+      content={inProgress ? tooltipContent : mediaLinkDescription}
+      className={`${
+        inProgress && 'hidden max-h-96 w-96 overflow-y-auto sm:block'
+      }`}
+      tooltipConfig={{
+        ...(inProgress && { interactive: true, delayHide: 100 }),
+      }}
+    >
+      <Badge
+        badgeType={badgeType}
+        href={mediaLink}
+        className={`${
+          inProgress && 'relative !bg-gray-700/80 !px-0 hover:!bg-gray-700'
+        } overflow-hidden`}
+      >
+        {inProgress && badgeDownloadProgress}
+        <div
+          className={`relative z-20 flex items-center ${inProgress && 'px-2'}`}
+        >
+          <span>{statusLabel(badgeType)}</span>
+          {inProgress && <Spinner className="ml-1 h-3 w-3" />}
+        </div>
+      </Badge>
+    </Tooltip>
+  );
+
   switch (status) {
     case MediaStatus.AVAILABLE:
-      return (
-        <Tooltip
-          content={inProgress ? tooltipContent : mediaLinkDescription}
-          className={`${
-            inProgress && 'hidden max-h-96 w-96 overflow-y-auto sm:block'
-          }`}
-          tooltipConfig={{
-            ...(inProgress && { interactive: true, delayHide: 100 }),
-          }}
-        >
-          <Badge
-            badgeType="success"
-            href={mediaLink}
-            className={`${
-              inProgress && 'relative !bg-gray-700/80 !px-0 hover:!bg-gray-700'
-            } overflow-hidden`}
-          >
-            {inProgress && badgeDownloadProgress}
-            <div
-              className={`relative z-20 flex items-center ${
-                inProgress && 'px-2'
-              }`}
-            >
-              <span>
-                {intl.formatMessage(
-                  is4k ? messages.status4k : messages.status,
-                  {
-                    status: inProgress
-                      ? intl.formatMessage(globalMessages.processing)
-                      : intl.formatMessage(globalMessages.available),
-                  }
-                )}
-              </span>
-              {inProgress && (
-                <>
-                  {mediaType === 'tv' &&
-                    downloadItem[0].episode &&
-                    (downloadItem.length > 1 &&
-                    downloadItem.every(
-                      (item) =>
-                        item.downloadId &&
-                        item.downloadId === downloadItem[0].downloadId
-                    ) ? (
-                      <span className="ml-1">
-                        {intl.formatMessage(messages.seasonnumber, {
-                          seasonNumber: downloadItem[0].episode.seasonNumber,
-                        })}
-                      </span>
-                    ) : (
-                      <span className="ml-1">
-                        {intl.formatMessage(messages.seasonepisodenumber, {
-                          seasonNumber: downloadItem[0].episode.seasonNumber,
-                          episodeNumber: downloadItem[0].episode.episodeNumber,
-                        })}
-                      </span>
-                    ))}
-                  <Spinner className="ml-1 h-3 w-3" />
-                </>
-              )}
-            </div>
-          </Badge>
-        </Tooltip>
-      );
+      return progressBadge('success');
 
     case MediaStatus.PARTIALLY_AVAILABLE:
-      return (
-        <Tooltip
-          content={inProgress ? tooltipContent : mediaLinkDescription}
-          className={`${
-            inProgress && 'hidden max-h-96 w-96 overflow-y-auto sm:block'
-          }`}
-          tooltipConfig={{
-            ...(inProgress && { interactive: true, delayHide: 100 }),
-          }}
-        >
-          <Badge
-            badgeType="success"
-            href={mediaLink}
-            className={`${
-              inProgress && 'relative !bg-gray-700/80 !px-0 hover:!bg-gray-700'
-            } overflow-hidden`}
-          >
-            {inProgress && badgeDownloadProgress}
-            <div
-              className={`relative z-20 flex items-center ${
-                inProgress && 'px-2'
-              }`}
-            >
-              <span>
-                {intl.formatMessage(
-                  is4k ? messages.status4k : messages.status,
-                  {
-                    status: inProgress
-                      ? intl.formatMessage(globalMessages.processing)
-                      : intl.formatMessage(globalMessages.partiallyavailable),
-                  }
-                )}
-              </span>
-              {inProgress && (
-                <>
-                  {mediaType === 'tv' &&
-                    downloadItem[0].episode &&
-                    (downloadItem.length > 1 &&
-                    downloadItem.every(
-                      (item) =>
-                        item.downloadId &&
-                        item.downloadId === downloadItem[0].downloadId
-                    ) ? (
-                      <span className="ml-1">
-                        {intl.formatMessage(messages.seasonnumber, {
-                          seasonNumber: downloadItem[0].episode.seasonNumber,
-                        })}
-                      </span>
-                    ) : (
-                      <span className="ml-1">
-                        {intl.formatMessage(messages.seasonepisodenumber, {
-                          seasonNumber: downloadItem[0].episode.seasonNumber,
-                          episodeNumber: downloadItem[0].episode.episodeNumber,
-                        })}
-                      </span>
-                    ))}
-                  <Spinner className="ml-1 h-3 w-3" />
-                </>
-              )}
-            </div>
-          </Badge>
-        </Tooltip>
-      );
+      return progressBadge('success');
 
     case MediaStatus.PROCESSING:
-      return (
-        <Tooltip
-          content={inProgress ? tooltipContent : mediaLinkDescription}
-          className={`${
-            inProgress && 'hidden max-h-96 w-96 overflow-y-auto sm:block'
-          }`}
-          tooltipConfig={{
-            ...(inProgress && { interactive: true, delayHide: 100 }),
-          }}
-        >
-          <Badge
-            badgeType="primary"
-            href={mediaLink}
-            className={`${
-              inProgress && 'relative !bg-gray-700/80 !px-0 hover:!bg-gray-700'
-            } overflow-hidden`}
-          >
-            {inProgress && badgeDownloadProgress}
-            <div
-              className={`relative z-20 flex items-center ${
-                inProgress && 'px-2'
-              }`}
-            >
-              <span>
-                {intl.formatMessage(
-                  is4k ? messages.status4k : messages.status,
-                  {
-                    status: inProgress
-                      ? intl.formatMessage(globalMessages.processing)
-                      : intl.formatMessage(globalMessages.requested),
-                  }
-                )}
-              </span>
-              {inProgress && (
-                <>
-                  {mediaType === 'tv' &&
-                    downloadItem[0].episode &&
-                    (downloadItem.length > 1 &&
-                    downloadItem.every(
-                      (item) =>
-                        item.downloadId &&
-                        item.downloadId === downloadItem[0].downloadId
-                    ) ? (
-                      <span className="ml-1">
-                        {intl.formatMessage(messages.seasonnumber, {
-                          seasonNumber: downloadItem[0].episode.seasonNumber,
-                        })}
-                      </span>
-                    ) : (
-                      <span className="ml-1">
-                        {intl.formatMessage(messages.seasonepisodenumber, {
-                          seasonNumber: downloadItem[0].episode.seasonNumber,
-                          episodeNumber: downloadItem[0].episode.episodeNumber,
-                        })}
-                      </span>
-                    ))}
-                  <Spinner className="ml-1 h-3 w-3" />
-                </>
-              )}
-            </div>
-          </Badge>
-        </Tooltip>
-      );
+      return progressBadge('primary');
 
     case MediaStatus.PENDING:
       return (
@@ -375,69 +212,7 @@ const StatusBadge = ({
       );
 
     case MediaStatus.DELETED:
-      return (
-        <Tooltip
-          content={inProgress ? tooltipContent : mediaLinkDescription}
-          className={`${
-            inProgress && 'hidden max-h-96 w-96 overflow-y-auto sm:block'
-          }`}
-          tooltipConfig={{
-            ...(inProgress && { interactive: true, delayHide: 100 }),
-          }}
-        >
-          <Badge
-            badgeType="danger"
-            href={mediaLink}
-            className={`${
-              inProgress && 'relative !bg-gray-700/80 !px-0 hover:!bg-gray-700'
-            } overflow-hidden`}
-          >
-            {inProgress && badgeDownloadProgress}
-            <div
-              className={`relative z-20 flex items-center ${
-                inProgress && 'px-2'
-              }`}
-            >
-              <span>
-                {intl.formatMessage(
-                  is4k ? messages.status4k : messages.status,
-                  {
-                    status: inProgress
-                      ? intl.formatMessage(globalMessages.processing)
-                      : intl.formatMessage(globalMessages.deleted),
-                  }
-                )}
-              </span>
-              {inProgress && (
-                <>
-                  {mediaType === 'tv' &&
-                    downloadItem[0].episode &&
-                    (downloadItem.length > 1 &&
-                    downloadItem.every(
-                      (item) =>
-                        item.downloadId &&
-                        item.downloadId === downloadItem[0].downloadId
-                    ) ? (
-                      <span className="ml-1">
-                        {intl.formatMessage(messages.seasonnumber, {
-                          seasonNumber: downloadItem[0].episode.seasonNumber,
-                        })}
-                      </span>
-                    ) : (
-                      <span className="ml-1">
-                        {intl.formatMessage(messages.seasonepisodenumber, {
-                          seasonNumber: downloadItem[0].episode.seasonNumber,
-                          episodeNumber: downloadItem[0].episode.episodeNumber,
-                        })}
-                      </span>
-                    ))}
-                  <Spinner className="ml-1 h-3 w-3" />
-                </>
-              )}
-            </div>
-          </Badge>
-        </Tooltip>
-      );
+      return progressBadge('danger');
 
     default:
       return null;

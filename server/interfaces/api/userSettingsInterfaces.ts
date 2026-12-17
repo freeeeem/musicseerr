@@ -7,14 +7,10 @@ export interface UserSettingsGeneralResponse {
   discoverRegion?: string;
   streamingRegion?: string;
   originalLanguage?: string;
-  movieQuotaLimit?: number;
-  movieQuotaDays?: number;
-  tvQuotaLimit?: number;
-  tvQuotaDays?: number;
-  globalMovieQuotaDays?: number;
-  globalMovieQuotaLimit?: number;
-  globalTvQuotaLimit?: number;
-  globalTvQuotaDays?: number;
+  musicQuotaLimit?: number;
+  musicQuotaDays?: number;
+  globalMusicQuotaDays?: number;
+  globalMusicQuotaLimit?: number;
   watchlistSyncMovies?: boolean;
   watchlistSyncTv?: boolean;
 }

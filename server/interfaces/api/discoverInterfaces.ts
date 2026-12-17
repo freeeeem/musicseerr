@@ -1,3 +1,5 @@
+import type { MediaType } from '@server/constants/media';
+
 export interface GenreSliderItem {
   id: number;
   name: string;
@@ -7,8 +9,8 @@ export interface GenreSliderItem {
 export interface WatchlistItem {
   id: number;
   ratingKey: string;
-  tmdbId: number;
-  mediaType: 'movie' | 'tv';
+  mbid: string;
+  mediaType: MediaType;
   title: string;
 }
 

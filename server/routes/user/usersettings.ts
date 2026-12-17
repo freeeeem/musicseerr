@@ -51,19 +51,10 @@ userSettingsRoutes.get<{ id: string }, UserSettingsGeneralResponse>(
         username: user.username,
         email: user.email,
         locale: user.settings?.locale,
-        discoverRegion: user.settings?.discoverRegion,
-        streamingRegion: user.settings?.streamingRegion,
-        originalLanguage: user.settings?.originalLanguage,
-        movieQuotaLimit: user.movieQuotaLimit,
-        movieQuotaDays: user.movieQuotaDays,
-        tvQuotaLimit: user.tvQuotaLimit,
-        tvQuotaDays: user.tvQuotaDays,
-        globalMovieQuotaDays: defaultQuotas.movie.quotaDays,
-        globalMovieQuotaLimit: defaultQuotas.movie.quotaLimit,
-        globalTvQuotaDays: defaultQuotas.tv.quotaDays,
-        globalTvQuotaLimit: defaultQuotas.tv.quotaLimit,
-        watchlistSyncMovies: user.settings?.watchlistSyncMovies,
-        watchlistSyncTv: user.settings?.watchlistSyncTv,
+        musicQuotaLimit: user.musicQuotaLimit,
+        musicQuotaDays: user.musicQuotaDays,
+        globalMusicQuotaDays: defaultQuotas.music.quotaDays,
+        globalMusicQuotaLimit: defaultQuotas.music.quotaLimit,
       });
     } catch (e) {
       next({ status: 500, message: e.message });
@@ -76,6 +67,9 @@ userSettingsRoutes.post<
   UserSettingsGeneralResponse,
   UserSettingsGeneralResponse
 >('/main', isOwnProfileOrAdmin(), async (req, res, next) => {
+  const {
+    main: { defaultQuotas },
+  } = getSettings();
   const userRepository = getRepository(User);
 
   try {
@@ -121,29 +115,17 @@ userSettingsRoutes.post<
       !user.hasPermission(Permission.MANAGE_USERS) &&
       req.user?.id !== user.id
     ) {
-      user.movieQuotaDays = req.body.movieQuotaDays;
-      user.movieQuotaLimit = req.body.movieQuotaLimit;
-      user.tvQuotaDays = req.body.tvQuotaDays;
-      user.tvQuotaLimit = req.body.tvQuotaLimit;
+      user.musicQuotaDays = req.body.musicQuotaDays;
+      user.musicQuotaLimit = req.body.musicQuotaLimit;
     }
 
     if (!user.settings) {
       user.settings = new UserSettings({
         user: req.user,
         locale: req.body.locale,
-        discoverRegion: req.body.discoverRegion,
-        streamingRegion: req.body.streamingRegion,
-        originalLanguage: req.body.originalLanguage,
-        watchlistSyncMovies: req.body.watchlistSyncMovies,
-        watchlistSyncTv: req.body.watchlistSyncTv,
       });
     } else {
       user.settings.locale = req.body.locale;
-      user.settings.discoverRegion = req.body.discoverRegion;
-      user.settings.streamingRegion = req.body.streamingRegion;
-      user.settings.originalLanguage = req.body.originalLanguage;
-      user.settings.watchlistSyncMovies = req.body.watchlistSyncMovies;
-      user.settings.watchlistSyncTv = req.body.watchlistSyncTv;
     }
 
     const savedUser = await userRepository.save(user);
@@ -151,11 +133,10 @@ userSettingsRoutes.post<
     return res.status(200).json({
       username: savedUser.username,
       locale: savedUser.settings?.locale,
-      discoverRegion: savedUser.settings?.discoverRegion,
-      streamingRegion: savedUser.settings?.streamingRegion,
-      originalLanguage: savedUser.settings?.originalLanguage,
-      watchlistSyncMovies: savedUser.settings?.watchlistSyncMovies,
-      watchlistSyncTv: savedUser.settings?.watchlistSyncTv,
+      musicQuotaLimit: savedUser.musicQuotaLimit,
+      musicQuotaDays: savedUser.musicQuotaDays,
+      globalMusicQuotaDays: defaultQuotas.music.quotaDays,
+      globalMusicQuotaLimit: defaultQuotas.music.quotaLimit,
       email: savedUser.email,
     });
   } catch (e) {

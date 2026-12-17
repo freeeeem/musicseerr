@@ -147,8 +147,6 @@ issueRoutes.post<Record<string, string>, Issue, IssueRequestBody>(
     const issue = new Issue({
       createdBy,
       issueType: req.body.issueType,
-      problemSeason: req.body.problemSeason,
-      problemEpisode: req.body.problemEpisode,
       media,
       comments: [
         new IssueComment({
