@@ -1,9 +1,16 @@
-# Production deployment of MusicSeerr using the image built by CI
-# (ghcr.io/freeeeem/musicseerr). Build locally instead with:
-#   docker build -t musicseerr:local . && sed 's|ghcr.io/freeeeem/musicseerr:latest|musicseerr:local|' compose.prod.yaml > compose.local.yaml
+# Production deployment of MusicSeerr — builds the image from source, no registry needed.
+# Usage:  docker compose -f compose.prod.yaml up -d --build
+#
+# If you later publish an image to ghcr.io (CI release), replace the build/image
+# section with:  image: ghcr.io/freeeeem/musicseerr:latest
 services:
   musicseerr:
-    image: ghcr.io/freeeeem/musicseerr:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        COMMIT_TAG: local
+    image: musicseerr:local
     container_name: musicseerr
     ports:
       - '5055:5055'
@@ -11,5 +18,5 @@ services:
       - TZ=Europe/Paris # set your timezone
       # - DB_TYPE=postgres  # optional, see compose.postgres.yaml
     volumes:
-      - ./config:/app/config # settings, database (sqlite), logs, cache
+      - ./config:/app/config # settings.json, sqlite db, logs, cache
     restart: unless-stopped
