@@ -1,5 +1,5 @@
 import type { AxiosResponse } from 'axios';
-import ServarrBase from './base';
+import ServarrBase, { type QualityProfile } from './base';
 
 export interface LidarrAlbum {
   id: number;
@@ -72,6 +72,23 @@ class LidarrAPI extends ServarrBase<{ artistId: number; albumId?: number }> {
   constructor({ url, apiKey }: { url: string; apiKey: string }) {
     super({ url, apiKey, cacheName: 'lidarr', apiName: 'Lidarr' });
   }
+
+  // Lidarr v1 uses lowercase routes (/api/v1/qualityprofile), unlike
+  // Radarr/Sonarr v3 (/api/v3/qualityProfile) — override the base method.
+  public getProfiles = async (): Promise<QualityProfile[]> => {
+    try {
+      const data = await this.getRolling<QualityProfile[]>(
+        '/qualityprofile',
+        undefined,
+        3600
+      );
+      return data;
+    } catch (e) {
+      throw new Error(`[Lidarr] Failed to retrieve profiles: ${e.message}`, {
+        cause: e,
+      });
+    }
+  };
 
   public getArtists = async (): Promise<LidarrArtist[]> => {
     try {
