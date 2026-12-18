@@ -21,9 +21,7 @@ type OptionType = {
 
 const messages = defineMessages('components.Settings.LidarrModal', {
   createlidarr: 'Add New Lidarr Server',
-  create4klidarr: 'Add New 4K Lidarr Server',
   editlidarr: 'Edit Lidarr Server',
-  edit4klidarr: 'Edit 4K Lidarr Server',
   validationNameRequired: 'You must provide a server name',
   validationHostnameRequired: 'You must provide a valid hostname or IP address',
   validationPortRequired: 'You must provide a valid port number',
@@ -34,7 +32,6 @@ const messages = defineMessages('components.Settings.LidarrModal', {
   toastLidarrTestFailure: 'Failed to connect to Lidarr.',
   add: 'Add Server',
   defaultserver: 'Default Server',
-  default4kserver: 'Default 4K Server',
   servername: 'Server Name',
   hostname: 'Hostname or IP Address',
   port: 'Port',
@@ -46,9 +43,6 @@ const messages = defineMessages('components.Settings.LidarrModal', {
   qualityprofile: 'Quality Profile',
   metadataprofile: 'Metadata Profile',
   rootfolder: 'Root Folder',
-  server4k: '4K Server',
-  server4kHelp:
-    'Only if you have a separate 4K instance. Leave unchecked for a single server.',
   selectQualityProfile: 'Select quality profile',
   selectMetadataProfile: 'Select metadata profile',
   selectRootFolder: 'Select root folder',
@@ -241,12 +235,17 @@ const LidarrModal = ({ onClose, lidarr, onSave }: LidarrModalProps) => {
           ssl: lidarr?.useSsl ?? false,
           apiKey: lidarr?.apiKey,
           baseUrl: lidarr?.baseUrl,
-          activeProfileId: lidarr?.activeProfileId,
-          activeMetadataProfileId: lidarr?.activeMetadataProfileId,
-          rootFolder: lidarr?.activeDirectory,
+          activeProfileId:
+            lidarr?.activeProfileId !== undefined
+              ? String(lidarr.activeProfileId)
+              : '',
+          activeMetadataProfileId:
+            lidarr?.activeMetadataProfileId !== undefined
+              ? String(lidarr.activeMetadataProfileId)
+              : '',
+          rootFolder: lidarr?.activeDirectory ?? '',
           tags: lidarr?.tags ?? [],
           isDefault: lidarr?.isDefault ?? false,
-          is4k: lidarr?.is4k ?? false,
           externalUrl: lidarr?.externalUrl,
           syncEnabled: lidarr?.syncEnabled ?? false,
           enableSearch: !lidarr?.preventSearch,
@@ -275,7 +274,7 @@ const LidarrModal = ({ onClose, lidarr, onSave }: LidarrModalProps) => {
               activeMetadataProfileId: Number(values.activeMetadataProfileId),
               activeMetadataProfileName: metadataProfileName,
               activeDirectory: values.rootFolder,
-              is4k: values.is4k,
+              is4k: false,
               tags: values.tags,
               isDefault: values.isDefault,
               externalUrl: values.externalUrl,
@@ -342,7 +341,10 @@ const LidarrModal = ({ onClose, lidarr, onSave }: LidarrModalProps) => {
                       setFieldValue('baseUrl', data.urlBase);
                     }
                     if (!values.activeProfileId && data.profiles.length > 0) {
-                      setFieldValue('activeProfileId', data.profiles[0].id);
+                      setFieldValue(
+                        'activeProfileId',
+                        String(data.profiles[0].id)
+                      );
                     }
                     if (
                       !values.activeMetadataProfileId &&
@@ -350,7 +352,7 @@ const LidarrModal = ({ onClose, lidarr, onSave }: LidarrModalProps) => {
                     ) {
                       setFieldValue(
                         'activeMetadataProfileId',
-                        data.metadataProfiles![0].id
+                        String(data.metadataProfiles![0].id)
                       );
                     }
                     if (!values.rootFolder && data.rootFolders.length > 0) {
@@ -370,38 +372,17 @@ const LidarrModal = ({ onClose, lidarr, onSave }: LidarrModalProps) => {
               onOk={() => handleSubmit()}
               title={
                 !lidarr
-                  ? intl.formatMessage(
-                      values.is4k
-                        ? messages.create4klidarr
-                        : messages.createlidarr
-                    )
-                  : intl.formatMessage(
-                      values.is4k ? messages.edit4klidarr : messages.editlidarr
-                    )
+                  ? intl.formatMessage(messages.createlidarr)
+                  : intl.formatMessage(messages.editlidarr)
               }
             >
               <div className="mb-6">
                 <div className="form-row">
                   <label htmlFor="isDefault" className="checkbox-label">
-                    {intl.formatMessage(
-                      values.is4k
-                        ? messages.default4kserver
-                        : messages.defaultserver
-                    )}
+                    {intl.formatMessage(messages.defaultserver)}
                   </label>
                   <div className="form-input-area">
                     <Field type="checkbox" id="isDefault" name="isDefault" />
-                  </div>
-                </div>
-                <div className="form-row">
-                  <label htmlFor="is4k" className="checkbox-label">
-                    {intl.formatMessage(messages.server4k)}
-                    <span className="label-tip">
-                      {intl.formatMessage(messages.server4kHelp)}
-                    </span>
-                  </label>
-                  <div className="form-input-area">
-                    <Field type="checkbox" id="is4k" name="is4k" />
                   </div>
                 </div>
                 <div className="form-row">

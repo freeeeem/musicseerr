@@ -86,8 +86,8 @@ const SettingsAbout = () => {
                   <a
                     href={
                       data.version.startsWith('develop-')
-                        ? `https://github.com/seerr-team/seerr/compare/${status.commitTag}...develop`
-                        : 'https://github.com/seerr-team/seerr/releases'
+                        ? `https://github.com/freeeeem/musicseerr/compare/${status.commitTag}...develop`
+                        : 'https://github.com/freeeeem/musicseerr/releases'
                     }
                     target="_blank"
                     rel="noopener noreferrer"
@@ -103,8 +103,8 @@ const SettingsAbout = () => {
                   <a
                     href={
                       data.version.startsWith('develop-')
-                        ? 'https://github.com/seerr-team/seerr/commits/develop'
-                        : 'https://github.com/seerr-team/seerr/releases'
+                        ? 'https://github.com/freeeeem/musicseerr/commits/develop'
+                        : 'https://github.com/freeeeem/musicseerr/releases'
                     }
                     target="_blank"
                     rel="noopener noreferrer"
@@ -122,8 +122,8 @@ const SettingsAbout = () => {
               <a
                 href={
                   data.version.startsWith('develop-')
-                    ? 'https://github.com/seerr-team/seerr/commits/develop'
-                    : 'https://github.com/seerr-team/seerr/releases'
+                    ? 'https://github.com/freeeeem/musicseerr/commits/develop'
+                    : 'https://github.com/freeeeem/musicseerr/releases'
                 }
                 target="_blank"
                 rel="noopener noreferrer"

@@ -24,7 +24,7 @@ const messages = defineMessages('components.Settings', {
   services: 'Services',
   lidarrsettings: 'Lidarr Settings',
   serviceSettingsDescription:
-    'Configure your {serverType} server(s) below. You can connect multiple {serverType} servers, but only two of them can be marked as defaults (one non-4K and one 4K). Administrators are able to override the server used to process new requests prior to approval.',
+    'Configure your {serverType} server(s) below. You can connect multiple {serverType} servers, and mark one as the default. Administrators are able to override the server used to process new requests prior to approval.',
   deleteserverconfirm: 'Are you sure you want to delete this server?',
   ssl: 'SSL',
   default: 'Default',
@@ -290,39 +290,14 @@ const SettingsServices = () => {
         {lidarrData && !lidarrError && (
           <>
             {lidarrData.length > 0 &&
-              (!lidarrData.some((lidarr) => lidarr.isDefault) ? (
+              !lidarrData.some((lidarr) => lidarr.isDefault) && (
                 <Alert
                   title={intl.formatMessage(messages.noDefaultServer, {
                     serverType: 'Lidarr',
                     mediaType: intl.formatMessage(messages.mediaTypeMusic),
                   })}
                 />
-              ) : !lidarrData.some(
-                  (lidarr) => lidarr.isDefault && !lidarr.is4k
-                ) ? (
-                <Alert
-                  title={intl.formatMessage(messages.noDefaultNon4kServer, {
-                    serverType: 'Lidarr',
-                    strong: (msg: React.ReactNode) => (
-                      <strong className="font-semibold text-white">
-                        {msg}
-                      </strong>
-                    ),
-                  })}
-                />
-              ) : (
-                lidarrData.some((lidarr) => lidarr.is4k) &&
-                !lidarrData.some(
-                  (lidarr) => lidarr.isDefault && lidarr.is4k
-                ) && (
-                  <Alert
-                    title={intl.formatMessage(messages.noDefault4kServer, {
-                      serverType: 'Lidarr',
-                      mediaType: intl.formatMessage(messages.mediaTypeMusic),
-                    })}
-                  />
-                )
-              ))}
+              )}
             <ul className="grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-2 xl:grid-cols-3">
               {lidarrData.map((lidarr) => (
                 <ServerInstance
