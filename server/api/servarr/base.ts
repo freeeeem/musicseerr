@@ -80,9 +80,16 @@ interface QueueResponse<QueueItemAppendT> {
 
 class ServarrBase<QueueItemAppendT> extends ExternalAPI {
   static buildUrl(settings: DVRSettings, path?: string): string {
-    return `${settings.useSsl ? 'https' : 'http'}://${settings.hostname}:${
+    const cleanHost = settings.hostname
+      .trim()
+      .replace(/^https?:\/\//i, '')
+      .replace(/\/+$/, '');
+    const cleanBase = settings.baseUrl
+      ? `/${settings.baseUrl.replace(/^\/+|\/+$/g, '')}`
+      : '';
+    return `${settings.useSsl ? 'https' : 'http'}://${cleanHost}:${
       settings.port
-    }${settings.baseUrl ?? ''}${path}`;
+    }${cleanBase === '/' ? '' : cleanBase}${path ?? ''}`;
   }
 
   protected apiName: string;

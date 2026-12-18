@@ -102,7 +102,27 @@ discoverRoutes.get<
       });
     }
 
-    // Fallback without a Last.fm key: recent MusicBrainz releases
+    // Fallback without a Last.fm key: MusicBrainz popular artists or recent albums
+    if (type === 'artist') {
+      const popular = await musicbrainz.getPopularArtists(page, limit);
+      const results: Results[] = popular.artists.map((a) => mapArtist(a));
+      const media = await Media.getRelatedMedia(
+        req.user,
+        results.map((r) => ({ mbid: r.id, mediaType: r.mediaType }))
+      );
+      return res.status(200).json({
+        page,
+        totalPages: Math.ceil(popular.count / limit),
+        totalResults: popular.count,
+        results: results.map((r) => ({
+          ...r,
+          mediaInfo: media.find(
+            (m) => m.mbid === r.id && m.mediaType === r.mediaType
+          ),
+        })),
+      });
+    }
+
     const recent = await musicbrainz.getRecentReleaseGroups(page, limit, 60);
     const results: Results[] = recent.releaseGroups.map((rg) =>
       mapAlbumResult(rg)

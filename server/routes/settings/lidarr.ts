@@ -72,7 +72,10 @@ lidarrRoutes.post<
       message: e.message,
     });
 
-    next({ status: 500, message: 'Failed to connect to Lidarr' });
+    next({
+      status: 500,
+      message: e.message || 'Failed to connect to Lidarr',
+    });
   }
 });
 

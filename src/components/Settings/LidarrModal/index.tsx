@@ -94,7 +94,7 @@ interface LidarrModalProps {
 
 const LidarrModal = ({ onClose, lidarr, onSave }: LidarrModalProps) => {
   const intl = useIntl();
-  const initialLoad = useRef(false);
+  const initialLoad = useRef(!lidarr);
   const { addToast } = useToasts();
   const [isValidated, setIsValidated] = useState(lidarr ? true : false);
   const [isTesting, setIsTesting] = useState(false);
@@ -161,7 +161,7 @@ const LidarrModal = ({ onClose, lidarr, onSave }: LidarrModalProps) => {
       apiKey: string;
       baseUrl?: string;
       useSsl?: boolean;
-    }) => {
+    }): Promise<LidarrTestResponse | null> => {
       setIsTesting(true);
       try {
         const response = await axios.post<LidarrTestResponse>(
@@ -183,14 +183,24 @@ const LidarrModal = ({ onClose, lidarr, onSave }: LidarrModalProps) => {
             autoDismiss: true,
           });
         }
-      } catch {
+        return response.data;
+      } catch (err) {
         setIsValidated(false);
         if (initialLoad.current) {
-          addToast(intl.formatMessage(messages.toastLidarrTestFailure), {
-            appearance: 'error',
-            autoDismiss: true,
-          });
+          const detail = axios.isAxiosError(err)
+            ? err.response?.data?.message
+            : undefined;
+          addToast(
+            detail
+              ? `${intl.formatMessage(messages.toastLidarrTestFailure)} (${detail})`
+              : intl.formatMessage(messages.toastLidarrTestFailure),
+            {
+              appearance: 'error',
+              autoDismiss: true,
+            }
+          );
         }
+        return null;
       } finally {
         setIsTesting(false);
         initialLoad.current = true;
@@ -315,17 +325,37 @@ const LidarrModal = ({ onClose, lidarr, onSave }: LidarrModalProps) => {
                   ? intl.formatMessage(globalMessages.testing)
                   : intl.formatMessage(globalMessages.test)
               }
-              onSecondary={() => {
+              onSecondary={async () => {
                 if (values.apiKey && values.hostname && values.port) {
-                  testConnection({
+                  const data = await testConnection({
                     apiKey: values.apiKey,
                     baseUrl: values.baseUrl,
                     hostname: values.hostname,
                     port: values.port,
                     useSsl: values.ssl,
                   });
-                  if (!values.baseUrl || values.baseUrl === '/') {
-                    setFieldValue('baseUrl', testResponse.urlBase);
+                  if (data) {
+                    if (
+                      (!values.baseUrl || values.baseUrl === '/') &&
+                      data.urlBase
+                    ) {
+                      setFieldValue('baseUrl', data.urlBase);
+                    }
+                    if (!values.activeProfileId && data.profiles.length > 0) {
+                      setFieldValue('activeProfileId', data.profiles[0].id);
+                    }
+                    if (
+                      !values.activeMetadataProfileId &&
+                      (data.metadataProfiles ?? []).length > 0
+                    ) {
+                      setFieldValue(
+                        'activeMetadataProfileId',
+                        data.metadataProfiles![0].id
+                      );
+                    }
+                    if (!values.rootFolder && data.rootFolders.length > 0) {
+                      setFieldValue('rootFolder', data.rootFolders[0].path);
+                    }
                   }
                 }
               }}

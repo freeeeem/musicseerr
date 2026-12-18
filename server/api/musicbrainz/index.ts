@@ -14,6 +14,26 @@ interface MusicBrainzOptions {
   timeout?: number;
 }
 
+// Shared across all MusicBrainzAPI instances so concurrent routes (e.g. Discover)
+// never exceed MusicBrainz's strict 1 request/second IP rate limit.
+let mbQueue: Promise<void> = Promise.resolve();
+let mbLastRequestAt = 0;
+const MB_MIN_INTERVAL_MS = 1100;
+
+function enqueueMusicBrainzRequest(): Promise<void> {
+  const next = mbQueue.then(async () => {
+    const elapsed = Date.now() - mbLastRequestAt;
+    if (elapsed < MB_MIN_INTERVAL_MS) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, MB_MIN_INTERVAL_MS - elapsed)
+      );
+    }
+    mbLastRequestAt = Date.now();
+  });
+  mbQueue = next.catch(() => undefined);
+  return next;
+}
+
 /**
  * Client for the MusicBrainz WS2 API (https://musicbrainz.org/doc/MusicBrainz_API).
  *
@@ -32,7 +52,6 @@ class MusicBrainzAPI extends ExternalAPI {
         nodeCache:
           options.nodeCache ?? cacheManager.getCache('musicbrainz').data,
         timeout: options.timeout ?? 30000,
-        rateLimit: { maxRPS: 1, maxRequests: 1 },
         headers: {
           // MusicBrainz requires applications to identify themselves
           // MusicBrainz requires a meaningful User-Agent; it must not start with "Seerr/"
@@ -40,6 +59,10 @@ class MusicBrainzAPI extends ExternalAPI {
         },
       }
     );
+    this.axios.interceptors.request.use(async (config) => {
+      await enqueueMusicBrainzRequest();
+      return config;
+    });
   }
 
   /** Build a Cover Art Archive thumbnail URL for a release group ("album"). */
@@ -239,17 +262,69 @@ class MusicBrainzAPI extends ExternalAPI {
       '/release-group/',
       {
         params: {
-          query: `firstreleasedate:[${since} TO ${until}]`,
+          query: `primarytype:album AND firstreleasedate:[${since} TO ${until}]`,
           limit,
           offset,
         },
       },
       300
     );
+
+    if (data['release-groups'].length === 0) {
+      const fallback = await this.get<{
+        count: number;
+        offset: number;
+        'release-groups': MbReleaseGroup[];
+      }>(
+        '/release-group/',
+        {
+          params: {
+            query: 'primarytype:album AND tag:pop',
+            limit,
+            offset,
+          },
+        },
+        300
+      );
+      return {
+        count: fallback.count,
+        offset: fallback.offset,
+        releaseGroups: fallback['release-groups'],
+      };
+    }
+
     return {
       count: data.count,
       offset: data.offset,
       releaseGroups: data['release-groups'],
+    };
+  }
+
+  /** Popular artists fallback when no Last.fm API key is configured. */
+  public async getPopularArtists(
+    page = 1,
+    limit = 20
+  ): Promise<{ count: number; offset: number; artists: MbArtist[] }> {
+    const offset = (page - 1) * limit;
+    const data = await this.get<{
+      count: number;
+      offset: number;
+      artists: MbArtist[];
+    }>(
+      '/artist/',
+      {
+        params: {
+          query: 'tag:rock OR tag:pop OR tag:electronic',
+          limit,
+          offset,
+        },
+      },
+      3600
+    );
+    return {
+      count: data.count,
+      offset: data.offset,
+      artists: data.artists ?? [],
     };
   }
 

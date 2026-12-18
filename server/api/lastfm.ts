@@ -74,14 +74,16 @@ class LastFmAPI extends ExternalAPI {
     limit = 20
   ): Promise<{ count: number; artists: LastFmChartArtist[] }> {
     const data = await this.get<{
-      artists: {
-        artist: LastFmChartArtist[];
-        '@attr': { total: string; page: string; perPage: string };
+      artists?: {
+        artist?: LastFmChartArtist | LastFmChartArtist[];
+        '@attr'?: { total: string; page: string; perPage: string };
       };
     }>('/', { params: { method: 'chart.getTopArtists', page, limit } }, 3600);
+    const raw = data.artists?.artist ?? [];
+    const artists = Array.isArray(raw) ? raw : [raw];
     return {
-      count: Number(data.artists['@attr']?.total ?? data.artists.artist.length),
-      artists: data.artists.artist,
+      count: Number(data.artists?.['@attr']?.total ?? artists.length),
+      artists,
     };
   }
 
@@ -89,15 +91,22 @@ class LastFmAPI extends ExternalAPI {
     page = 1,
     limit = 20
   ): Promise<{ count: number; albums: LastFmChartAlbum[] }> {
+    // Last.fm has no chart.getTopAlbums method; use tag.getTopAlbums with a broad tag.
     const data = await this.get<{
-      albums: {
-        album: LastFmChartAlbum[];
-        '@attr': { total: string; page: string; perPage: string };
+      albums?: {
+        album?: LastFmChartAlbum | LastFmChartAlbum[];
+        '@attr'?: { total: string; page: string; perPage: string };
       };
-    }>('/', { params: { method: 'chart.getTopAlbums', page, limit } }, 3600);
+    }>(
+      '/',
+      { params: { method: 'tag.getTopAlbums', tag: 'pop', page, limit } },
+      3600
+    );
+    const raw = data.albums?.album ?? [];
+    const albums = Array.isArray(raw) ? raw : [raw];
     return {
-      count: Number(data.albums['@attr']?.total ?? data.albums.album.length),
-      albums: data.albums.album,
+      count: Number(data.albums?.['@attr']?.total ?? albums.length),
+      albums,
     };
   }
 
